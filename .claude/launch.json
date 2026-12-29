@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "yyz-atc", "runtimeExecutable": "python3", "runtimeArgs": ["server.py", "8720"], "port": 8720 }
+  ]
+}
