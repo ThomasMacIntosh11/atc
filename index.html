@@ -728,7 +728,43 @@ let voices=[],ptt=false,ttsQ=[],ttsCur=null,ttsHold=0;const badVoice=new Set(),T
 const NOVELTY=/Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Princess|Grandma|Grandpa|Eddy|Flo|Reed|Rocko|Sandy|Shelley|Fred|Ralph|Kathy/i;
 function loadVoices(){try{const all=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang)&&!NOVELTY.test(v.name)&&!badVoice.has(v.name)),loc=all.filter(v=>v.localService);voices=loc.length>=2?loc:all;}catch(e){}}
 if(TTS){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}
-function pilot(a,text,speech,prio){logLine('pl',a.cs,text);tts(a,speech||text,prio);}
+// The human touch: now and then a pilot hesitates, stumbles over the callsign, says something twice, greets you or adds a remark.
+// Some pilots do it more than others (fixed per aircraft). Emergencies and go-arounds are always said straight.
+const HM={on:true,rate:.24,miss:.03},chatty=a=>.4+((a.voice*37)%100)/83,pk=l=>l[Math.floor(Math.random()*l.length)];
+function human(a,d,s,rb){
+ if(!HM.on||!G||/PAN PAN|mayday|going around|emergency/i.test(d)||Math.random()>HM.rate*chatty(a))return{d,s};
+ const low=x=>x.charAt(0).toLowerCase()+x.slice(1),r=Math.random(),hr=((Math.floor(G.clock/3600)-5)%24+24)%24,greet=hr<12?'good morning':hr<18?'good afternoon':'good evening';
+ const cs=a.say,scs=sayCs(a),name=cs.replace(/\s*\d.*$/,''),tail=t=>({d:d+', '+t,s:s+', '+t}),bye=()=>pk(['good day','see ya','have a good one','so long','thanks for the help',hr>=18?'good night':'cheers']);
+ const stumble=()=>{if(!name||!d.includes(cs)||!s.includes(scs))return null;const num=(cs.match(/\d+/)||[''])[0];
+  if(num.length>=3&&num[num.length-1]!==num[num.length-2]&&Math.random()<.5){const bad=num.slice(0,-2)+num[num.length-1]+num[num.length-2];return{d:d.replace(cs,`${name} ${bad}, correction, ${cs}`),s:s.replace(scs,`${name} ${bad.split('').join(' ')}, correction, ${scs}`)};}
+  return{d:d.replace(cs,`${name}— uh, ${cs}`),s:s.replace(scs,`${name}, uh, ${scs}`)};};
+ if(rb){   // reading back your instruction
+  if(/^(say again|unable|negative|stand by)/i.test(d))return r<.5?{d:'Uh, '+low(d),s:'Uh, '+s}:{d,s};
+  if(r<.22){const f=pk(['Uh','Okay','Alright','Roger','Uh, okay','Okay, uh']);return{d:f+', '+low(d),s:f+', '+s};}
+  if(r<.38){const n=Math.random()<.5?1:2,w=d.split(' '),v=s.split(' ');const cl=x=>x.replace(/[,.]+$/,'');if(w.length>n+2&&v.length>n)return{d:cl(w.slice(0,n).join(' '))+'— '+low(d),s:cl(v.slice(0,n).join(' '))+', '+s};}
+  if(r<.50){const x=stumble();if(x)return x;}
+  if(r<.58){const P=d.split(', '),Q=s.split(', ');if(P.length>=2&&P[0].split(' ').length<=6)return{d:P[0]+', '+low(P[0])+', '+P.slice(1).join(', '),s:Q[0]+', '+Q[0]+', '+Q.slice(1).join(', ')};}
+  if(r<.86)return tail(/contact|switching|departure 1|ground 1/i.test(d)?bye():pk(['thanks','thank you','appreciate it','thanks a lot','much obliged']));
+  if(/cleared to land/i.test(d))return tail(pk(['runway in sight','bit bumpy out here','nice evening for it'.replace('evening',hr<12?'morning':hr<18?'afternoon':'evening')]));
+  if(/cleared for takeoff|takeoff/i.test(d))return tail(pk(['rolling','here we go','thanks for the quick turn']));
+  if(/taxi|push/i.test(d))return tail(pk(['thanks for the help','we will take it easy','nice and slow']));
+  return tail(pk(['thanks','you bet','will do']));}
+ // the pilot calling you
+ const m=d.match(/^(Toronto Tower|Toronto Arrival|Ground|Tower), /),ctx=()=>/request push/i.test(d)?['ready when you are','no rush','we are running a little behind if you can help']:/clear of runway/i.test(d)?['braking action was good','thanks for the help','bit of a bump on short final','nice to be on the ground']:
+  /ready for departure|, ready$/i.test(d)?['ready to go','we can take an immediate','whenever you are ready']:/ILS runway|mile final/i.test(d)?['smooth ride down','light chop on the approach','runway in sight']:/level .* over/i.test(d)?['smooth ride so far','light chop in the descent','looking for lower when you can']:
+  /still (waiting|holding)/i.test(d)?['any idea how long','just making sure you have not forgotten us','we are burning fuel here']:/request taxi|push complete/i.test(d)?['whenever you can','no rush']:/switching/i.test(d)?[bye()]:['thanks'];
+ if(m){const f=m[1],rest=d.slice(m[0].length),k=s.indexOf(', '),sf=k>0?s.slice(0,k):f,srest=k>0?s.slice(k+2):s;
+  if(r<.24)return tail(greet);
+  if(r<.38)return{d:`${f}, ${greet}, ${rest}`,s:`${sf}, ${greet}, ${srest}`};
+  if(r<.52)return{d:`${f}, uh, ${rest}`,s:`${sf}, uh, ${srest}`};
+  if(r<.62)return{d:`${f}, ${f}, ${rest}`,s:`${sf}, ${sf}, ${srest}`};
+  if(r<.74){const x=stumble();if(x)return x;}
+  return tail(pk(ctx()));}
+ if(r<.3)return{d:'And '+d,s:'And '+s};
+ if(r<.5){const x=stumble();if(x)return x;}
+ return tail(pk(ctx()));
+}
+function pilot(a,text,speech,prio,rb){const h=human(a,text,speech||text,rb);logLine('pl',a.cs,h.d);tts(a,h.s,prio);}
 // One transmission at a time, in order. Readbacks to your own instructions jump the queue.
 function tts(a,text,prio){
  if(!OPT.voice||!TTS)return;const it={v:a.voice,al:a.al?a.al.icao:'',text,prio:!!prio,t:performance.now(),tries:0};ttsStat.queued++;it.rp=radioFetch(it);if(prio)ttsHold=Math.min(ttsHold,performance.now()+(it.rp?0:200));
@@ -924,6 +960,9 @@ function respond(a,cmds){
  if(a.gone||!G||G.over)return;
  const T=TYPES[a.type],out=[],sp=[],add=(d,s)=>{out.push(d);sp.push(s||d);},air=a.phase==='air'&&!a.handed;
  if(!cmds.length)add('say again');
+ // once in a while a pilot misses the call and asks you to repeat it (never a landing, takeoff, crossing or go-around instruction, and only once per aircraft)
+ if(HM.on&&cmds.length&&!a.sa&&Math.random()<HM.miss*chatty(a)&&!cmds.some(c=>['land','to','ga','cancel','cross','luaw','exit','hs'].includes(c.k))){a.sa=1;const v=pk([['Say again for','Say again for'],['Sorry, was that for','Sorry, was that for'],['Blocked, say again for','Blocked, say again for'],['We were on the other radio, say again for','We were on the other radio, say again for']]);
+  logLine('pl',a.cs,`${v[0]} ${a.say}?`);tts(a,`${v[1]} ${sayCs(a)}?`,true);ui(true);return;}
  for(const c of cmds)switch(c.k){
   case'hdg':{if(!air){add('unable heading');break;}let h=c.rwyHdg?Math.round(ENDS[a.rwy].hdg):c.v;if(h===0)h=360;
    if(a.est){a.est=false;a.onGS=false;a.app=null;a.clrLand=false;}a.bound=null;a.ga=false;a.tHdg=h%360;a.turn=c.dir||0;
@@ -966,7 +1005,7 @@ function respond(a,cmds){
    else if(gOK)add(`confirm Ground ${FQ.gnd}?`,`confirm ground ${sayFq(FQ.gnd)}`);
    else add(a.kind==='dep'?'unable, still on the ground':'unable, still airborne');break;}
  }
- pilot(a,cap(out.join(', '))+', '+a.say,sp.join(', ')+', '+sayCs(a),true);ui(true);
+ pilot(a,cap(out.join(', '))+', '+a.say,sp.join(', ')+', '+sayCs(a),true,true);ui(true);
 }
 
 /* ================= push-to-talk ================= */
