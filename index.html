@@ -77,6 +77,7 @@ body.tx #pttBtn{background:linear-gradient(#3a1d1b,#261312);color:#fff}
 #txline .pr{color:#ff7a70;font-weight:700;letter-spacing:.1em;font-size:11px}
 #cmd{flex:1;background:none;border:0;outline:0;color:#fff;font:13px var(--mono);min-width:0}
 #cmd::placeholder{color:#35504a}
+#cmd.mask{color:transparent;caret-color:transparent}
 #rxLamp{font-size:9px;letter-spacing:.15em;color:#24402f;border:1px solid #1b3024;border-radius:2px;padding:1px 5px}
 #rxLamp.on{color:#0b1;background:#113a1f;border-color:#3cff7a;color:#b7ffcf;box-shadow:0 0 10px rgba(60,255,122,.5)}
 .stat{display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto;gap:6px 14px}
@@ -317,11 +318,25 @@ function holdPath(r){
   let dx=dir?dir.x:Math.sign(best.g.lat)*e.uy,dy=dir?dir.y:-Math.sign(best.g.lat)*e.ux;
   while(spots.length<6){const l=spots[spots.length-1];spots.push({x:l.x+dx*.042,y:l.y+dy*.042});}
  }else{const s=r.endsWith('L')?-1:1;for(let q=0;q<6;q++){const o=.06+.045*q;spots.push({x:e.thr.x+e.uy*s*o+e.ux*al,y:e.thr.y-e.ux*s*o+e.uy*al});}}
- return HPATH[r]={spots,node:best?best.h.n:-1,foot:{x:e.thr.x+e.ux*al,y:e.thr.y+e.uy*al},line:{x:e.thr.x+e.ux*(al+.035),y:e.thr.y+e.uy*(al+.035)}};
+ let foot={x:e.thr.x+e.ux*al,y:e.thr.y+e.uy*al},entry=null;const lk=best?rwyLink(e.phys,best.h):null;
+ if(lk){const j=lk[0],ja=Math.max(.015,rwGeo(e,j.x,j.y).al);entry=lk.slice().reverse();al=ja;foot={x:e.thr.x+e.ux*al,y:e.thr.y+e.uy*al};}
+ const line={x:e.thr.x+e.ux*(al+.035),y:e.thr.y+e.uy*(al+.035)};
+ return HPATH[r]={spots,node:best?best.h.n:-1,foot,line,entry:(entry||[foot]).concat([line])};
 }
 function holdPt(r,q){const s=holdPath(r).spots;return s[Math.min(q,s.length-1)];}
 // Where a landed aircraft leaves the runway: the next real exit ahead of it.
-function exitFor(a,e){const g=rwGeo(e,a.x,a.y),RD=rdist(e.phys);let best=null;for(const h of HOLDS){const q=rwGeo(e,h.x,h.y),la=Math.abs(q.lat);if(la<.025||la>.12||q.al<g.al+.015||q.al>e.len+.03||h.n<0)continue;if(G.ac.some(b=>b!==a&&b.phase==='clear'&&Math.hypot(b.x-h.x,b.y-h.y)<.04))continue;const sc=q.al-g.al+.3*Math.min(RD[h.n],6);if(!best||sc<best.sc)best={x:h.x,y:h.y,al:q.al,n:h.n,sc};}return best;}
+// The real taxiway between the runway centreline and a hold line (centreline first). null when that hold line is not on a taxiway
+// that joins this runway, so it is never used as an exit or an entry.
+const RLINK={};
+function rwyLink(ph,h){const key=ph+':'+h.n;if(key in RLINK)return RLINK[key];if(h.n<0)return RLINK[key]=null;
+ const la=distToRwy(ph,h.x,h.y),D=new Map([[h.n,0]]),P=new Map(),Q=[[0,h.n]];let end=-1;
+ while(Q.length){Q.sort((x,y)=>x[0]-y[0]);const[du,u]=Q.shift();if(du>D.get(u))continue;if(distToRwy(ph,GN[u].x,GN[u].y)<.012){end=u;break;}
+  for(const ed of GN[u].e){const v=ed.to,dv=du+ed.L;if(dv>.3||distToRwy(ph,GN[v].x,GN[v].y)>la+.02||(D.has(v)&&D.get(v)<=dv))continue;D.set(v,dv);P.set(v,u);Q.push([dv,v]);}}
+ if(end<0)return RLINK[key]=null;const pts=[];for(let u=end;u!==undefined;u=P.get(u))pts.push({x:GN[u].x,y:GN[u].y});return RLINK[key]=pts;}
+function exitFor(a,e){const g=rwGeo(e,a.x,a.y),RD=rdist(e.phys);let best=null;for(const h of HOLDS){const q=rwGeo(e,h.x,h.y),la=Math.abs(q.lat);if(la<.025||la>.12||h.n<0)continue;
+  const path=rwyLink(e.phys,h);if(!path)continue;const jal=rwGeo(e,path[0].x,path[0].y).al;if(jal<g.al+.015||jal>e.len+.03)continue;
+  if(G.ac.some(b=>b!==a&&b.phase==='clear'&&Math.hypot(b.x-h.x,b.y-h.y)<.04))continue;
+  const sc=jal-g.al+.3*Math.min(RD[h.n],6)+(q.al<jal-.03?.25:0);if(!best||sc<best.sc)best={x:h.x,y:h.y,al:jal,n:h.n,sc,path,pi:0};}return best;}
 function landed(a){G.st.land++;let pts=100,msg=`${a.cs} landed runway ${a.rwy}`;if(a.em){const m=(G.t-a.emT)/60;if(m<12){pts+=200;msg+=` — emergency handled in ${m.toFixed(0)} min`;}}score(pts,msg);
  if(a.exit&&!a.exit.none){const e=ENDS[a.rwy],g=rwGeo(e,a.x,a.y),s=Math.sign(g.lat)||1;a.off={x:e.uy*s,y:-e.ux*s};a.phase='clear';a.timer=0;a.ias=a.gs=0;if(G.gnd){if(!a.gate)a.gate=freeGate(a);if(!a.gate){a.gone=true;return;}}else if(a.gnd)toGround(a,false);}else a.gone=true;}
 function toGround(a,auto){a.phase='away';a.owned=false;a.timer=16;a.ias=a.gs=15;if(G.sel===a)G.sel=null;
@@ -622,8 +637,9 @@ function upd(a,dt){
    if(l>st){a.x+=dx/l*st;a.y+=dy/l*st;a.hdg=norm360(Math.atan2(dx,dy)/D2R);}else{a.x=p.x;a.y=p.y;const n=q>0?holdPt(a.rwy,q-1):holdPath(a.rwy).foot;a.hdg=norm360(Math.atan2(n.x-p.x,n.y-p.y)/D2R);}
    if(a.wait>300&&!a.called.late){a.called.late=1;score(-25,`${a.cs} delayed over 5 minutes`);pilot(a,`Tower, ${a.say}, still holding short runway ${a.rwy}`,`Tower, ${sayCs(a)}, still holding short ${sayRwy(a.rwy)}`);}
    return;}
-  case'enter':{a.timer-=dt;const hp=holdPath(a.rwy),k=clamp(1-a.timer/22,0,1);let tx,ty;
-   if(k<.55){const j=k/.55;tx=a.ex+(hp.foot.x-a.ex)*j;ty=a.ey+(hp.foot.y-a.ey)*j;}else{const j=(k-.55)/.45;tx=hp.foot.x+(hp.line.x-hp.foot.x)*j;ty=hp.foot.y+(hp.line.y-hp.foot.y)*j;}
+  case'enter':{a.timer-=dt;const hp=holdPath(a.rwy),k=clamp(1-a.timer/22,0,1),P=[{x:a.ex,y:a.ey}].concat(hp.entry);let tx=a.x,ty=a.y,T=0;
+   for(let i=1;i<P.length;i++)T+=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);
+   let d=k*T;for(let i=1;i<P.length;i++){const l=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);if(d<=l||i===P.length-1){const j=l>0?Math.min(1,d/l):1;tx=P[i-1].x+(P[i].x-P[i-1].x)*j;ty=P[i-1].y+(P[i].y-P[i-1].y)*j;break;}d-=l;}
    if(Math.hypot(tx-a.x,ty-a.y)>1e-6)a.hdg=norm360(Math.atan2(tx-a.x,ty-a.y)/D2R);a.x=tx;a.y=ty;if(a.timer<=0){a.phase='lined';a.hdg=e.hdg;}return;}
   case'lined':if(a.clrTO&&!G.ac.some(b=>b!==a&&ENDS[b.rwy||a.rwy].phys===e.phys&&(b.phase==='rollout'||b.phase==='roll'))&&!G.ac.some(b=>b.phase==='taxi'&&b.onRwy===e.phys))a.phase='roll';return;
   case'roll':a.ias=Math.min(a.ias+4.2*dt,T.vapp+25);a.gs=a.ias;a.x+=e.ux*a.ias/3600*dt;a.y+=e.uy*a.ias/3600*dt;
@@ -631,8 +647,10 @@ function upd(a,dt){
   case'stop':a.ias=Math.max(0,a.ias-6*dt);a.x+=e.ux*a.ias/3600*dt;a.y+=e.uy*a.ias/3600*dt;if(a.ias<=0)a.phase='lined';return;
   case'rollout':{if(a.ias>35)a.ias=Math.max(a.ias-3.3*dt,35);else if(!a.exit)a.exit=exitFor(a,e)||{none:1};
    a.gs=a.ias;a.x+=e.ux*a.ias/3600*dt;a.y+=e.uy*a.ias/3600*dt;
-   if(a.exit){if(a.exit.none){a.phase='vacate';a.timer=7;}else if(rwGeo(e,a.x,a.y).al>=a.exit.al-.012)a.phase='vacate';}return;}
-  case'vacate':{if(a.exit&&!a.exit.none){const dx=a.exit.x-a.x,dy=a.exit.y-a.y,l=Math.hypot(dx,dy),st=18/3600*dt;a.ias=a.gs=18;if(l<=st)landed(a);else{a.x+=dx/l*st;a.y+=dy/l*st;a.hdg=norm360(Math.atan2(dx,dy)/D2R);}}
+   if(a.exit){if(a.exit.none){a.phase='vacate';a.timer=7;}else if(rwGeo(e,a.x,a.y).al>=a.exit.al-.006)a.phase='vacate';}return;}
+  case'vacate':{if(a.exit&&!a.exit.none){const X=a.exit,P=X.path;let st=18/3600*dt;a.ias=a.gs=18;   // along the exit taxiway, never across the grass
+    while(st>0&&X.pi<P.length){const dx=P[X.pi].x-a.x,dy=P[X.pi].y-a.y,l=Math.hypot(dx,dy);if(l<=st){a.x=P[X.pi].x;a.y=P[X.pi].y;st-=l;X.pi++;}else{a.x+=dx/l*st;a.y+=dy/l*st;a.hdg=norm360(Math.atan2(dx,dy)/D2R);st=0;}}
+    if(X.pi>=P.length)landed(a);}
    else{a.timer-=dt;if(a.timer<=0)landed(a);}return;}
   case'clear':a.timer+=dt;
    if(G.gnd){if(a.timer>2&&!a.called.gnd){a.called.gnd=1;const x=nodeRef(a.exit.n);pilot(a,`Ground, ${a.say}, clear of runway ${a.rwy}${x?' on '+x:''}, ${a.exitHold?'holding position, gate '+a.gate.ref:'request taxi to gate '+a.gate.ref}`,`Ground, ${sayCs(a)}, clear of runway ${sayRwy(a.rwy)}${x?' on '+sayRef(x):''}, ${a.exitHold?'holding position':'request taxi to gate '+sayRef(a.gate.ref)}`);}
@@ -717,11 +735,11 @@ function checkSep(dt){
  for(const k of [...G.conf.keys()])if(!now.has(k))G.conf.delete(k);
 }
 function crash(a,b,what){G.over=true;alarm();endShift(`${what||'MID-AIR COLLISION'} — ${a.cs} and ${b.cs}`);}
-function score(n,msg,cls){G.score+=n;if(msg)logLine(cls||'sys','',`${n>0?'+':''}${Math.round(n)}  ${msg}`);}
+function score(n,msg,cls){if(DRY)return;G.score+=n;if(msg)logLine(cls||'sys','',`${n>0?'+':''}${Math.round(n)}  ${msg}`);}
 
 /* ================= radio: log, pilot voices, sounds ================= */
 function tstr(){const s=Math.floor(G?G.clock:0)%86400;return pad(Math.floor(s/3600),2)+pad(Math.floor(s%3600/60),2);}
-function logLine(cls,who,text){const L=$('#log'),d=document.createElement('div');d.className='ln '+cls;
+function logLine(cls,who,text){if(DRY)return;const L=$('#log'),d=document.createElement('div');d.className='ln '+cls;
  d.innerHTML=`<span class="tm">${tstr()}</span><span class="who"></span><span class="tx"></span>`;d.children[1].textContent=who;d.children[2].textContent=text;
  L.appendChild(d);while(L.children.length>150)L.removeChild(L.firstChild);L.scrollTop=L.scrollHeight;}
 let voices=[],ptt=false,ttsQ=[],ttsCur=null,ttsHold=0;const badVoice=new Set(),TTS='speechSynthesis'in window,ttsStat={queued:0,spoken:0,retried:0,dropped:0};
@@ -764,10 +782,29 @@ function human(a,d,s,rb){
  if(r<.5){const x=stumble();if(x)return x;}
  return tail(pk(ctx()));
 }
-function pilot(a,text,speech,prio,rb){const h=human(a,text,speech||text,rb);logLine('pl',a.cs,h.d);tts(a,h.s,prio);}
+// Answer ahead: while you are still speaking (or typing), work out what the pilot will read back and get the voice clip made,
+// so the reply starts as soon as you let go of the key. preview() runs the instruction on a copy of the aircraft and changes nothing.
+let DRY=null,SPEC=null;
+function preview(a,cmds){
+ if(!G||G.over||a.gone)return null;const i=G.ac.indexOf(a);if(i<0)return null;let b;try{b=structuredClone(a);}catch(e){return null;}
+ const keep={ac:G.ac,st:Object.assign({},G.st),score:G.score,sel:G.sel};let out=null;
+ G.ac=keep.ac.slice();G.ac[i]=b;if(G.sel===a)G.sel=b;DRY={};
+ try{respond(b,cmds);if(DRY.d)out={d:DRY.d,s:DRY.s};}catch(e){out=null;}
+ DRY=null;G.ac=keep.ac;Object.assign(G.st,keep.st);G.score=keep.score;G.sel=keep.sel;return out;
+}
+function ahead(txt){
+ if(!G||G.over||G.paused||!OPT.voice||!TTS||!txt)return;const p=parseTx(txt);if(!p.ac||!p.cmds.length)return;
+ const key=p.ac.cs+'|'+JSON.stringify(p.cmds),now=performance.now();if(SPEC&&SPEC.key===key&&now-SPEC.t<6000)return;
+ const r=preview(p.ac,p.cmds);if(!r)return;const h=human(p.ac,r.d,r.s,true);
+ SPEC={key,a:p.ac,raw:r.s,h,t:now,rp:radioFetch({v:p.ac.voice,al:p.ac.al?p.ac.al.icao:'',text:h.s})};
+}
+function pilot(a,text,speech,prio,rb){
+ if(DRY){if(rb&&!DRY.d){DRY.d=text;DRY.s=speech||text;}return;}
+ let h,rp=null;if(rb&&SPEC&&SPEC.a===a&&SPEC.raw===(speech||text)&&performance.now()-SPEC.t<20000){h=SPEC.h;rp=SPEC.rp;SPEC=null;}else h=human(a,text,speech||text,rb);
+ logLine('pl',a.cs,h.d);tts(a,h.s,prio,rp);}
 // One transmission at a time, in order. Readbacks to your own instructions jump the queue.
-function tts(a,text,prio){
- if(!OPT.voice||!TTS)return;const it={v:a.voice,al:a.al?a.al.icao:'',text,prio:!!prio,t:performance.now(),tries:0};ttsStat.queued++;it.rp=radioFetch(it);if(prio)ttsHold=Math.min(ttsHold,performance.now()+(it.rp?0:200));
+function tts(a,text,prio,rp){
+ if(DRY||!OPT.voice||!TTS)return;const it={v:a.voice,al:a.al?a.al.icao:'',text,prio:!!prio,t:performance.now(),tries:0};ttsStat.queued++;it.rp=rp||radioFetch(it);if(prio)ttsHold=Math.min(ttsHold,performance.now()+(it.rp?0:200));
  if(prio){let i=0;while(i<ttsQ.length&&ttsQ[i].prio)i++;ttsQ.splice(i,0,it);}else ttsQ.push(it);
  while(ttsQ.length>6){const i=ttsQ.findIndex(x=>!x.prio);ttsQ.splice(i<0?0:i,1);ttsStat.dropped++;}
  pump();
@@ -952,14 +989,14 @@ function transmit(raw,alts,src){
  let best=null,bs=-1;for(const t of [raw].concat(alts||[])){const p=parseTx(t),sc=(p.ac?4:0)+(p.ac&&p.cmds.length?2:0)+(p.sure?1:0)+(p.n?.5:0);if(sc>bs){bs=sc;best=p;}}
  try{if(location.protocol.startsWith('http'))fetch('/log',{method:'POST',body:JSON.stringify({at:new Date().toISOString(),src:src||'typed',heard:raw,alts:alts||[],used:best.raw,ac:best.ac?best.ac.say:null,sure:best.sure,cmds:best.cmds,understood:best.n,onFreq:G.ac.filter(a=>a.owned).map(a=>a.say)})}).catch(()=>{});}catch(e){}
  if(!best.ac){ttsHold=Math.min(ttsHold,performance.now());setTimeout(pump,50);logLine('sys','',best.n?'No reply — the instruction was clear but not the callsign. Say airline and flight number first, or click the aircraft and repeat.':'No reply — not understood. Say the callsign, then the instruction.');return;}
- select(best.ac);const a=best.ac,c=best.cmds;setTimeout(()=>respond(a,c),120+Math.random()*260);
+ select(best.ac);respond(best.ac,best.cmds);
 }
 function respond(a,cmds){
  if(a.gone||!G||G.over)return;
  const T=TYPES[a.type],out=[],sp=[],add=(d,s)=>{out.push(d);sp.push(s||d);},air=a.phase==='air'&&!a.handed;
  if(!cmds.length)add('say again');
  // once in a while a pilot misses the call and asks you to repeat it (never a landing, takeoff, crossing or go-around instruction, and only once per aircraft)
- if(HM.on&&cmds.length&&!a.sa&&Math.random()<HM.miss*chatty(a)&&!cmds.some(c=>['land','to','ga','cancel','cross','luaw','exit','hs'].includes(c.k))){a.sa=1;const v=pk([['Say again for','Say again for'],['Sorry, was that for','Sorry, was that for'],['Blocked, say again for','Blocked, say again for'],['We were on the other radio, say again for','We were on the other radio, say again for']]);
+ if(HM.on&&!DRY&&cmds.length&&!a.sa&&Math.random()<HM.miss*chatty(a)&&!cmds.some(c=>['land','to','ga','cancel','cross','luaw','exit','hs'].includes(c.k))){a.sa=1;const v=pk([['Say again for','Say again for'],['Sorry, was that for','Sorry, was that for'],['Blocked, say again for','Blocked, say again for'],['We were on the other radio, say again for','We were on the other radio, say again for']]);
   logLine('pl',a.cs,`${v[0]} ${a.say}?`);tts(a,`${v[1]} ${sayCs(a)}?`,true);ui(true);return;}
  for(const c of cmds)switch(c.k){
   case'hdg':{if(!air){add('unable heading');break;}let h=c.rwyHdg?Math.round(ENDS[a.rwy].hdg):c.v;if(h===0)h=360;
@@ -1029,7 +1066,7 @@ function pttStart(){
  if(!SR){setMic('No speech recognition in this window. Open http://localhost:8720 in Google Chrome.',true);if(!G)$('#chkTxt').textContent='No speech recognition in this window. Open http://localhost:8720 in Google Chrome.';return;}
  const s=sess={heard:'',prefix:'',last:null,flushed:false,on:false,rec:new SR()},r=s.rec;
  r.lang=/^en\b/i.test(navigator.language||'')?navigator.language:'en-US';r.continuous=true;r.interimResults=true;r.maxAlternatives=4;
- r.onresult=ev=>{let t='';for(let i=0;i<ev.results.length;i++)t+=ev.results[i][0].transcript+' ';s.heard=(s.prefix+' '+t).trim();s.last=ev.results;if(sess===s&&!s.flushed)cmd.value=s.heard;};
+ r.onresult=ev=>{let t='';for(let i=0;i<ev.results.length;i++)t+=ev.results[i][0].transcript+' ';s.heard=(s.prefix+' '+t).trim();s.last=ev.results;const n=performance.now();if(sess===s&&!s.flushed&&n-(s.aT||0)>300){s.aT=n;ahead(s.heard);}};
  r.onerror=ev=>{if(ev.error!=='no-speech'&&ev.error!=='aborted'){s.err=true;micProblem(ev.error);}};
  r.onend=()=>{s.on=false;if(ptt&&sess===s){s.prefix=s.heard;try{r.start();s.on=true;}catch(e){}}else flushVoice(s);};
  try{r.start();s.on=true;setMic('transmitting…');}catch(e){setMic('mic error: '+e.message);}
@@ -1037,12 +1074,13 @@ function pttStart(){
 function pttEnd(){
  if(!ptt)return;ptt=false;document.body.classList.remove('tx');squelch(.05);ttsHold=performance.now()+2600;setTimeout(pump,2650);const s=sess;if(!s)return;
  // keep listening a moment after release so the last word is not cut off
- if(s.on){s.stopT=setTimeout(()=>{s.stopT=0;try{s.rec.stop();}catch(e){}setTimeout(()=>flushVoice(s),3000);},380);}else flushVoice(s);
+ ahead(s.heard);
+ if(s.on){s.stopT=setTimeout(()=>{s.stopT=0;try{s.rec.stop();}catch(e){}setTimeout(()=>flushVoice(s),1200);},200);}else flushVoice(s);
 }
 function flushVoice(s){
  if(s.flushed)return;s.flushed=true;const t=s.heard.trim(),alts=[];
  if(s.last)for(let k=1;k<4;k++){let x='',any=false;for(let i=0;i<s.last.length;i++){const r=s.last[i];if(r[k]){any=true;x+=r[k].transcript+' ';}else x+=r[0].transcript+' ';}if(any)alts.push(x.trim());}
- if(sess===s)cmd.value='';if(!s.err)setMic(t?'last heard: “'+t+'”':'nothing heard — keep the key held while you speak');if(t)transmit(t,alts,'voice');
+ if(!s.err)setMic(t?'transmission sent':'nothing heard — keep the key held while you speak');if(t)transmit(t,alts,'voice');
 }
 let fnLink=false;
 function fnHint(){const e=$('#fnState');e.textContent=fnLink?'fn key linked ✓':'fn key not linked — hold Space to talk';e.className=fnLink?'ok':'no';}
@@ -1068,8 +1106,8 @@ document.addEventListener('mouseup',()=>setTimeout(()=>{if(G&&!modalOpen()&&!Str
 const pb=$('#pttBtn');pb.addEventListener('mousedown',e=>{e.preventDefault();pttStart();});window.addEventListener('mouseup',()=>{if(ptt&&!fnHeld)pttEnd();});let fnHeld=false;
 document.addEventListener('keydown',e=>{if(e.code==='Fn'||e.key==='Fn'||e.code==='Space')fnHeld=true;});document.addEventListener('keyup',e=>{if(e.code==='Fn'||e.key==='Fn'||e.code==='Space')fnHeld=false;});
 // dictation tools that type or paste into the page (e.g. system dictation on fn) also work:
-const autoSend=()=>{clearTimeout(autoT);autoT=setTimeout(()=>{if(cmd.value.trim()&&!ptt){transmit(cmd.value);cmd.value='';}},900);};
-cmd.addEventListener('input',()=>{if(!ptt&&performance.now()-lastKey>350&&cmd.value.length>5)autoSend();});
+const autoSend=()=>{clearTimeout(autoT);autoT=setTimeout(()=>{if(cmd.value.trim()&&!ptt){transmit(cmd.value);cmd.value='';cmd.classList.remove('mask');}},500);};
+let aheadT=0;cmd.addEventListener('input',()=>{const typed=performance.now()-lastKey<=350;cmd.classList.toggle('mask',!typed&&!!cmd.value);if(!ptt&&!typed&&cmd.value.length>5)autoSend();clearTimeout(aheadT);aheadT=setTimeout(()=>ahead(cmd.value),typed?250:60);});
 document.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData).getData('text');if(!t||modalOpen())return;if(e.target===cmd){autoSend();return;}e.preventDefault();transmit(t);});
 
 /* ================= rendering ================= */
@@ -1185,7 +1223,7 @@ function draw(cv,V,tw){
  }
  cv._hit=hit;
 }
-function ui(force){
+function ui(force){if(DRY)return;
  if(!G)return;
  const F=G.F,s=Math.floor(G.clock)%86400;
  $('#clock').textContent=pad(Math.floor(s/3600),2)+pad(Math.floor(s%3600/60),2)+':'+pad(s%60,2)+'Z';
@@ -1237,7 +1275,7 @@ function stripStatus(a){
   default:return a.alt-ELEV>=1500?{txt:`${pad(Math.round(a.alt/100),3)} · HAND TO DEP ${FQ.dep}`,cls:'warn'}:{txt:`AIRBORNE ${Math.round(a.alt/100)*100}`,cls:'ok'};
  }
 }
-function select(a){if(!G)return;G.sel=a;ui(true);}
+function select(a){if(!G||DRY)return;G.sel=a;ui(true);}
 
 /* ================= input on screens ================= */
 function hitTest(cv,x,y){let best=null,bd=1e9;for(const h of cv._hit||[]){const d=Math.hypot(h.x-x,h.y-y);if(d<(h.r||15)+4&&d<bd){bd=d;best=h.a;}}return best;}
