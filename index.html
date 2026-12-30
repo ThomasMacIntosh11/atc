@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>CYYZ — Toronto Tower / Arrival</title>
+<title>TEST · CYYZ — Toronto Tower / Arrival</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--scr:#020709;--grn:#7be89c;--cy:#7fd0ff;--amb:#ffb84a;--red:#ff5252;--dim:#4d7566;--txt:#b5d6c4;--mono:"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace}
@@ -688,7 +688,9 @@ function trimBuf(c,b){const d=b.getChannelData(0),n=d.length,pad=Math.floor(b.sa
  a=Math.max(0,a-pad);z=Math.min(n-1,z+pad);if(z-a<b.sampleRate*.1)return b;const o=c.createBuffer(1,z-a+1,b.sampleRate);o.getChannelData(0).set(d.subarray(a,z+1));return o;}
 // Accent by airline home region. Canadian and US carriers get North American voices; Gulf carriers fly multinational crews.
 const ACC={BAW:'GB',EIN:'IE',AIC:'IN',DLH:'GB',AFR:'GB',KLM:'GB',ICE:'GB',TAP:'GB',LOT:'GB',THY:'GB',UAE:'GB AU ZA IN',QTR:'GB AU ZA IN',ETD:'GB AU ZA IN',CPA:'GB AU',ETH:'ZA'};
-function voiceFor(al,v){const want=(ACC[al]||'US').split(' '),pool=RV.filter(x=>want.includes((x.lang||'').slice(3,5))),p=pool.length?pool:RV;return p[v%p.length];}
+// Neural voices (test version): more regions, and speakers of other languages give an approximate accent.
+const ACCN={BAW:'GB',EIN:'GB',AIC:'IN',DLH:'GB',AFR:'FR',KLM:'GB',ICE:'GB',TAP:'PT',LOT:'GB',THY:'GB',UAE:'GB IN',QTR:'GB IN',ETD:'GB IN',CPA:'GB CN',EVA:'CN',ETH:'GB',AMX:'ES',CMP:'ES',AVA:'ES',TSC:'US FR'};
+function voiceFor(al,v){const want=((RV[0]&&RV[0].neural?ACCN:ACC)[al]||'US').split(' '),pool=RV.filter(x=>want.includes((x.lang||'').slice(3,5))),p=pool.length?pool:RV;return p[v%p.length];}
 function radioFetch(it){const c=audio();if(!c||!RV.length)return null;const vo=voiceFor(it.al,it.v),r=(vo.hq?250:236)+(it.v%4)*8;
  const p=fetch('/say',{method:'POST',body:JSON.stringify({v:vo.name,r,t:it.text})}).then(x=>{if(!x.ok)throw new Error('say');return x.arrayBuffer();}).then(b=>c.decodeAudioData(b)).then(b=>trimBuf(c,b));p.catch(()=>{});return p;}
 function radioPlay(buf,v,onEnd){

@@ -8,6 +8,7 @@ down; it does not see any other key and needs no special permission.
 """
 import ctypes
 import http.server
+import io
 import json
 import os
 import re
@@ -16,8 +17,9 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8720
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8721  # test version; the working game uses 8720
 ROOT = os.path.dirname(os.path.abspath(__file__))
 FN_MASK = 0x800000  # kCGEventFlagMaskSecondaryFn
 
@@ -90,6 +92,75 @@ def synth(voice, rate, text):
             pass
 
 
+# ---- Neural pilot voices (test version) -------------------------------------------------
+# Kokoro, an open-source speech model, runs on this Mac and replaces the `say` voices when it is
+# installed (see neural/setup.sh). Nothing is sent anywhere. Without it, the `say` voices are used.
+NEURAL_DIR = os.path.join(ROOT, 'neural', 'models')
+# The first letter of a Kokoro voice is the speaker's language; a non-English speaker reading
+# English text gives an approximate accent, which the page matches to the airline's home region.
+ACCENT = {'a': 'en_US', 'b': 'en_GB', 'e': 'en_ES', 'f': 'en_FR', 'h': 'en_IN', 'i': 'en_IT', 'j': 'en_JP', 'p': 'en_PT', 'z': 'en_CN'}
+NEURAL_BASE = ['am_michael', 'am_fenrir', 'am_puck', 'am_echo', 'am_eric', 'am_liam', 'am_onyx',
+               'af_heart', 'af_bella', 'af_alloy', 'af_aoede', 'af_kore', 'af_nova', 'af_sarah',
+               'bm_george', 'bm_fable', 'bm_lewis', 'bm_daniel', 'bf_emma', 'bf_isabella', 'bf_alice', 'bf_lily',
+               'ff_siwis', 'hf_alpha', 'hf_beta', 'hm_omega', 'hm_psi', 'ef_dora', 'em_alex', 'pf_dora', 'pm_alex',
+               'if_sara', 'im_nicola', 'jf_alpha', 'jm_kumo', 'zm_yunxi', 'zm_yunjian', 'zm_yunyang', 'zf_xiaoxiao']
+# Two voices mixed half and half make a new, stable voice, so no two flights need to share one.
+NEURAL_BLENDS = ['am_michael+am_fenrir', 'am_michael+am_puck', 'am_fenrir+am_puck', 'am_michael+am_echo', 'am_michael+am_eric',
+                 'am_michael+am_liam', 'am_michael+am_onyx', 'am_fenrir+am_echo', 'am_fenrir+am_eric', 'am_fenrir+am_liam',
+                 'am_fenrir+am_onyx', 'am_puck+am_eric', 'am_puck+am_onyx',
+                 'af_heart+af_bella', 'af_heart+af_kore', 'af_bella+af_sarah', 'af_nova+af_aoede',
+                 'bm_george+bm_fable', 'bm_george+bm_lewis', 'bm_fable+bm_daniel', 'bm_george+bm_daniel', 'bm_lewis+bm_fable',
+                 'bf_emma+bf_isabella', 'hm_omega+hm_psi', 'zm_yunxi+zm_yunjian']
+neural = {'k': None, 'styles': {}, 'voices': []}
+neural_lock = threading.Lock()
+
+
+def load_neural():
+    """Load the model once at start-up. Returns a short status line."""
+    model, packs = os.path.join(NEURAL_DIR, 'kokoro-v1.0.onnx'), os.path.join(NEURAL_DIR, 'voices-v1.0.bin')
+    if not (os.path.isfile(model) and os.path.isfile(packs)):
+        return 'not installed (run neural/setup.sh)'
+    try:
+        from kokoro_onnx import Kokoro
+        k = Kokoro(model, packs)
+        have = set(k.get_voices())
+        for name in NEURAL_BASE + NEURAL_BLENDS:
+            parts = name.split('+')
+            if not all(p in have for p in parts):
+                continue
+            neural['styles'][name] = sum(k.get_voice_style(p) for p in parts) / len(parts)
+            neural['voices'].append({'name': name, 'lang': ACCENT.get(name[0], 'en_US'), 'hq': True, 'neural': True,
+                                     'sex': 'f' if name[1] == 'f' else 'm'})
+        k.create('Radio check.', voice=neural['styles'][neural['voices'][0]['name']], speed=1.2, lang='en-us')  # warm up
+        neural['k'] = k
+        return '%d voices' % len(neural['voices'])
+    except Exception as e:  # wrong Python, missing package, damaged file: fall back to `say`
+        neural['k'], neural['voices'] = None, []
+        return 'unavailable (%s: %s)' % (type(e).__name__, str(e)[:120])
+
+
+def synth_neural(voice, rate, text):
+    k = neural['k']
+    try:
+        import numpy as np
+        with neural_lock:
+            pcm, sr = k.create(text, voice=neural['styles'][voice], speed=max(1.0, min(1.45, rate / 205.0)),
+                               lang='en-gb' if voice.startswith('b') else 'en-us')
+        pcm = np.asarray(pcm, dtype=np.float32).reshape(-1)
+        peak = float(np.abs(pcm).max()) if pcm.size else 0.0
+        if peak < 1e-4:
+            return None
+        out = io.BytesIO()
+        with wave.open(out, 'wb') as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(int(sr))
+            w.writeframes((pcm / peak * 0.89 * 32767).astype('<i2').tobytes())
+        return out.getvalue()
+    except Exception:
+        return None
+
+
 cond = threading.Condition()
 state = {'down': False, 'seq': 0}
 
@@ -126,6 +197,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path.split('?')[0] == '/fn':
             return self.stream()
         if self.path.split('?')[0] == '/voices':
+            if neural['k']:
+                return self.reply(200, 'application/json', json.dumps(neural['voices']).encode())
             global VOICES, VOICE_NAMES  # re-scan, so newly downloaded voices appear on reload
             VOICES = find_voices() or VOICES
             VOICE_NAMES = {v['name'] for v in VOICES}
@@ -158,9 +231,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 text = re.sub(r'[^A-Za-z0-9 ,.\'?-]', ' ', str(q.get('t', '')))[:400].strip()
             except Exception:
                 return self.reply(400, 'text/plain')
-            if voice not in VOICE_NAMES or not text:
+            if not text or voice not in (neural['styles'] if neural['k'] else VOICE_NAMES):
                 return self.reply(400, 'text/plain')
-            wav = synth(voice, rate, text)
+            wav = synth_neural(voice, rate, text) if neural['k'] else synth(voice, rate, text)
             return self.reply(200, 'audio/wav', wav) if wav else self.reply(500, 'text/plain')
         self.send_error(404)
 
@@ -192,5 +265,6 @@ class Server(http.server.ThreadingHTTPServer):
 if __name__ == '__main__':
     if FN_OK:
         threading.Thread(target=poll, daemon=True).start()
-    print('YYZ ATC on http://localhost:%d  (fn key watcher: %s)' % (PORT, 'on' if FN_OK else 'unavailable'), flush=True)
+    print('Neural pilot voices: ' + load_neural(), flush=True)
+    print('YYZ ATC test version on http://localhost:%d  (fn key watcher: %s)' % (PORT, 'on' if FN_OK else 'unavailable'), flush=True)
     Server(('127.0.0.1', PORT), Handler).serve_forever()

@@ -1,3 +1,7 @@
 voice-log.jsonl
 .DS_Store
 __pycache__/
+
+# neural voice engine (local only)
+.venv/
+neural/models/
