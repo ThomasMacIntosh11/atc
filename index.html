@@ -94,7 +94,8 @@ body.tx #pttBtn{background:linear-gradient(#3a1d1b,#261312);color:#fff}
 .card h1{margin:0;font:600 26px/1.1 -apple-system,"Helvetica Neue",Arial,sans-serif;letter-spacing:.02em;color:#f2f6f8}
 .card h1 small{display:block;margin-top:6px;font:500 11px var(--mono);letter-spacing:.28em;color:#5fae8c}
 .card .sub{color:#9fb0b9;margin:12px 0 16px;font-size:13px}
-#diffs{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.pick.five{grid-template-columns:repeat(5,1fr)}
+.pickLbl{font-size:9px;letter-spacing:.22em;color:#6f8791;margin:12px 0 6px}
 .diff{background:#0c1114;border:1px solid #263038;border-radius:7px;padding:11px 12px;text-align:left;display:flex;flex-direction:column;gap:5px}
 .diff:hover{border-color:#4d6a5d}
 .diff.on{border-color:#5fe39a;background:#0e2119;box-shadow:0 0 0 1px #5fe39a}
@@ -158,13 +159,14 @@ body.tx #pttBtn{background:linear-gradient(#3a1d1b,#261312);color:#fff}
 <div id="start" class="modal"><div class="card">
  <h1>Toronto Pearson<small>CYYZ · TOWER / ARRIVAL CONTROL</small></h1>
  <p class="sub">You are the controller. Hold <kbd>fn</kbd>, speak the instruction, release. Pilots read back and comply.</p>
- <div id="diffs"></div>
+ <div class="pickLbl">YOUR POSITION</div><div id="roles" class="pick"></div>
+ <div class="pickLbl">TRAFFIC</div><div id="traf" class="pick five"></div>
  <div class="opts">
   <label>Sim speed <select id="oSpd"><option value="1">1× real time</option><option value="2">2×</option><option value="4">4×</option></select></label>
   <label><input type="checkbox" id="oVoice" checked> Pilot voices</label>
   <label><input type="checkbox" id="oTilt" checked> Desk view (angled screens)</label>
   <label><input type="checkbox" id="oLight"> Light mode</label>
-  <label title="You also taxi aircraft between the gates and the runways, and clear them across runways"><input type="checkbox" id="oGnd"> Work Ground too (Tower + Ground)</label>
+  <label title="Wake-turbulence spacing behind heavies, the odd emergency and pilot go-around, and any runway layout"><input type="checkbox" id="oHard"> Surprises (emergencies, go-arounds, wake spacing)</label>
  </div>
  <div class="mic"><i id="chkLamp"></i><span id="chkTxt" style="flex:1">Mic check: hold <kbd>fn</kbd> and say “Air Canada 720, cleared to land”. The lamp should light.</span></div>
  <button id="go">START SHIFT</button>
@@ -252,13 +254,20 @@ const ALW=AIRLINES.reduce((s,a)=>s+a.w,0);
 const WAKE={J:{J:3,H:6,M:7},H:{J:3,H:4,M:5},M:{J:3,H:3,M:3}};
 const NATO='Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu'.split(' ');
 
-const DIFF={
- easy:{tag:'EASY',name:'Tower',desc:'Light traffic. Arrivals reach you already on the ILS. Clear them to land and get departures out.',twr:true,arr:150,dep:165,maxArr:5,wake:false,em:0,rga:0,flows:['W'],rng:15},
- medium:{tag:'MEDIUM',name:'Tower + Arrival',desc:'Moderate traffic. Vector arrivals from the corner fixes onto the ILS yourself, then land them.',twr:false,arr:135,dep:140,maxArr:8,wake:false,em:0,rga:0,flows:['W','W','E'],rng:45},
- hard:{tag:'HARD',name:'Busy terminal',desc:'Heavy traffic, wake-turbulence spacing behind heavies, the odd emergency and pilot go-around.',twr:false,arr:90,dep:100,maxArr:12,wake:true,em:.07,rga:.03,flows:['W','W','E','E','N'],rng:45},
- peak:{tag:'EXPERT',name:'Evening push',desc:'Pearson at peak rate, one arrival a minute, any runway configuration. Everything is enforced.',twr:false,arr:62,dep:72,maxArr:16,wake:true,em:.08,rga:.04,flows:['W','W','E','E','N','S'],rng:45}
-};
-const OPT={diff:'easy',voice:true,speed:1,gnd:false};
+// What you work, and how much traffic there is, are chosen separately.
+const ROLES={
+ twr:{name:'Tower',desc:'Arrivals reach you already on the ILS. Clear them to land and get departures out.',twr:true,gnd:false},
+ twrg:{name:'Tower + Ground',desc:'Tower, plus pushbacks, taxi routes and runway crossings.',twr:true,gnd:true},
+ app:{name:'Tower + Arrival',desc:'Vector arrivals from the corner fixes onto the ILS yourself, then land them.',twr:false,gnd:false},
+ all:{name:'Tower + Arrival + Ground',desc:'Everything, from the gate to the corner fix.',twr:false,gnd:true}};
+const TRAFFIC={
+ vlight:{name:'Very light',desc:'An aircraft every few minutes',arr:250,dep:270,maxArr:3},
+ light:{name:'Light',desc:'A steady trickle',arr:150,dep:165,maxArr:5},
+ mod:{name:'Moderate',desc:'A normal afternoon',arr:118,dep:128,maxArr:8},
+ busy:{name:'Busy',desc:'Little time between calls',arr:88,dep:98,maxArr:12},
+ peak:{name:'Very busy',desc:'Peak rate, an arrival a minute',arr:62,dep:72,maxArr:16}};
+const OPT={role:'twr',traf:'light',hard:false,voice:true,speed:1};
+try{const o=JSON.parse(localStorage.getItem('yyz-setup')||'{}');if(ROLES[o.role])OPT.role=o.role;if(TRAFFIC[o.traf])OPT.traf=o.traf;OPT.hard=!!o.hard;}catch(e){}
 
 /* ================= phraseology helpers ================= */
 const digits=s=>String(s).split('').join(' ');
@@ -571,8 +580,9 @@ function parseVia(t,i,loose){
 function rwyOcc(r,self){const ph=ENDS[r].phys;return G.ac.some(b=>b!==self&&!b.gone&&b.phase==='taxi'&&b.onRwy===ph)||G.ac.some(b=>b!==self&&!b.gone&&b.rwy&&ENDS[b.rwy].phys===ph&&(['enter','lined','roll','stop','rollout'].includes(b.phase)||(b.phase==='air'&&b.kind==='dep'&&!b.handed&&b.alt<ELEV+150)));}
 
 function newGame(){
- const d=DIFF[OPT.diff],fk=pick(d.flows),F=FLOWS[fk];
- G={d,F,fk,t:0,clock:rint(11,22)*3600+rint(0,3599),ac:[],sel:null,score:0,st:{land:0,dep:0,ga:0,sep:0,lost:0,inc:0,gate:0},gnd:!!OPT.gnd,nextArr:25,nextDep:35,lastFix:{},reQ:[],conf:new Map(),
+ const R=ROLES[OPT.role],TR=TRAFFIC[OPT.traf],d={twr:R.twr,arr:TR.arr,dep:TR.dep,maxArr:TR.maxArr,wake:OPT.hard,em:OPT.hard?.07:0,rga:OPT.hard?.03:0,flows:OPT.hard?['W','W','E','E','N','S']:['W','W','E'],rng:R.twr?15:45,name:R.name+' · '+TR.name+' traffic'};
+ const fk=pick(d.flows),F=FLOWS[fk];
+ G={d,F,fk,t:0,clock:rint(11,22)*3600+rint(0,3599),ac:[],sel:null,score:0,st:{land:0,dep:0,ga:0,sep:0,lost:0,inc:0,gate:0},gnd:R.gnd,nextArr:25,nextDep:35,lastFix:{},reQ:[],conf:new Map(),
   over:false,paused:false,speed:OPT.speed,wind:{dir:F.wind[0]+rint(-1,1)*10,spd:rint(F.wind[1],F.wind[2])},atis:rint(0,25),sweepT:0,sepT:0,uid:1,alt:(29.92+rnd(-.25,.25)).toFixed(2)};
  const A=F.arr;
  if(d.twr){A.forEach((r,i)=>{const a=mkAc('arr',genFlight());putFinal(a,r,i?12.5:7);G.ac.push(a);});}
@@ -1329,12 +1339,13 @@ function endShift(title){
 $('#bEnd').addEventListener('click',()=>{if(G&&!G.over)endShift();});
 
 /* ================= start screen ================= */
-const dv=$('#diffs');
-for(const k in DIFF){const d=DIFF[k],b=document.createElement('button');b.className='diff'+(k===OPT.diff?' on':'');b.dataset.k=k;b.innerHTML=`<i>${d.tag}</i><b>${d.name}</b><span>${d.desc}</span>`;dv.appendChild(b);}
-dv.addEventListener('click',e=>{const b=e.target.closest('.diff');if(!b)return;OPT.diff=b.dataset.k;dv.querySelectorAll('.diff').forEach(x=>x.classList.toggle('on',x===b));});
+const saveSetup=()=>{try{localStorage.setItem('yyz-setup',JSON.stringify({role:OPT.role,traf:OPT.traf,hard:OPT.hard}));}catch(e){}};
+function picker(id,tbl,key){const dv=$(id);for(const k in tbl){const d=tbl[k],b=document.createElement('button');b.className='diff'+(k===OPT[key]?' on':'');b.dataset.k=k;b.innerHTML=`<b>${d.name}</b><span>${d.desc}</span>`;dv.appendChild(b);}
+ dv.addEventListener('click',e=>{const b=e.target.closest('.diff');if(!b)return;OPT[key]=b.dataset.k;dv.querySelectorAll('.diff').forEach(x=>x.classList.toggle('on',x===b));saveSetup();});}
+picker('#roles',ROLES,'role');picker('#traf',TRAFFIC,'traf');$('#oHard').checked=OPT.hard;$('#oHard').addEventListener('change',e=>{OPT.hard=e.target.checked;saveSetup();});
 $('#oTilt').addEventListener('change',e=>setTilt(e.target.checked));
 $('#go').addEventListener('click',()=>{
- OPT.speed=+$('#oSpd').value;OPT.gnd=$('#oGnd').checked;setVoice($('#oVoice').checked);setTilt($('#oTilt').checked);audio();
+ OPT.speed=+$('#oSpd').value;OPT.hard=$('#oHard').checked;setVoice($('#oVoice').checked);setTilt($('#oTilt').checked);audio();
  $('#start').hidden=true;ttsStop(true);newGame();micWarm(true);cmd.focus();setSpeed(OPT.speed);$('#bPause').textContent='PAUSE';$('#bPause').classList.remove('on');
  });
 if(!SR)$('#chkTxt').textContent='This browser has no speech recognition. Open this page in Chrome (or Safari) for voice. Typed commands work everywhere.';
