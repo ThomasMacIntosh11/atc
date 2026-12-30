@@ -583,7 +583,7 @@ function newGame(){
  const R=ROLES[OPT.role],TR=TRAFFIC[OPT.traf],d={twr:R.twr,arr:TR.arr,dep:TR.dep,maxArr:TR.maxArr,wake:OPT.hard,em:OPT.hard?.07:0,rga:OPT.hard?.03:0,flows:OPT.hard?['W','W','E','E','N','S']:['W','W','E'],rng:R.twr?15:45,name:R.name+' · '+TR.name+' traffic'};
  const fk=pick(d.flows),F=FLOWS[fk];
  G={d,F,fk,t:0,clock:rint(11,22)*3600+rint(0,3599),ac:[],sel:null,score:0,st:{land:0,dep:0,ga:0,sep:0,lost:0,inc:0,gate:0},gnd:R.gnd,nextArr:25,nextDep:35,lastFix:{},reQ:[],conf:new Map(),
-  over:false,paused:false,speed:OPT.speed,wind:{dir:F.wind[0]+rint(-1,1)*10,spd:rint(F.wind[1],F.wind[2])},atis:rint(0,25),sweepT:0,sepT:0,uid:1,alt:(29.92+rnd(-.25,.25)).toFixed(2)};
+  over:false,paused:false,callQ:[],floor:null,speed:OPT.speed,wind:{dir:F.wind[0]+rint(-1,1)*10,spd:rint(F.wind[1],F.wind[2])},atis:rint(0,25),sweepT:0,sepT:0,uid:1,alt:(29.92+rnd(-.25,.25)).toFixed(2)};
  const A=F.arr;
  if(d.twr){A.forEach((r,i)=>{const a=mkAc('arr',genFlight());putFinal(a,r,i?12.5:7);G.ac.push(a);});}
  else{
@@ -632,7 +632,7 @@ function spawnDep(r,quiet){
 
 /* ================= simulation ================= */
 function step(dt){
- G.t+=dt;G.clock+=dt;
+ G.t+=dt;G.clock+=dt;callTick(dt/(G.speed||1));
  const ff=G.F.arr.length>1?1:1.5;
  G.nextArr-=dt;if(G.nextArr<=0)G.nextArr=spawnArrival()?G.d.arr*ff*rnd(.7,1.3):12;
  G.nextDep-=dt;if(G.nextDep<=0)G.nextDep=spawnDep()?G.d.dep*ff*rnd(.7,1.3):15;
@@ -811,8 +811,22 @@ function ahead(txt){
 }
 function pilot(a,text,speech,prio,rb){
  if(DRY){if(rb&&!DRY.d){DRY.d=text;DRY.s=speech||text;}return;}
- let h,rp=null;if(rb&&SPEC&&SPEC.a===a&&SPEC.raw===(speech||text)&&performance.now()-SPEC.t<20000){h=SPEC.h;rp=SPEC.rp;SPEC=null;}else h=human(a,text,speech||text,rb);
+ if(!rb){   // a pilot calling you: one at a time, see callPump
+  const it={a,text,speech:speech||text,prio,ph:a.phase,ack:!/switching to|going around/i.test(text)};
+  if(/PAN PAN|mayday|going around/i.test(text)){const h=human(a,it.text,it.speech,false);logLine('pl',a.cs,h.d);tts(a,h.s,prio);return;}   // urgent calls break in
+  G.callQ.push(it);callPump();return;}
+ let h,rp=null;if(SPEC&&SPEC.a===a&&SPEC.raw===(speech||text)&&performance.now()-SPEC.t<20000){h=SPEC.h;rp=SPEC.rp;SPEC=null;}else h=human(a,text,speech||text,rb);
  logLine('pl',a.cs,h.d);tts(a,h.s,prio,rp);}
+// No back-to-back calls. A pilot who calls you holds the frequency until you answer that aircraft; the others wait their turn.
+// If you do not answer, the next one calls after CALL_WAIT seconds so nobody is stuck. Answering an aircraft also drops its own queued call.
+const CALL_WAIT=25,CALL_GAP=2;
+function callPump(){
+ if(!G||G.over||G.floor)return;let it;
+ while((it=G.callQ.shift())){if(it.a.gone||it.a.phase!==it.ph)continue;
+  const h=human(it.a,it.text,it.speech,false);logLine('pl',it.a.cs,h.d);tts(it.a,h.s,it.prio);G.floor={a:it.a,wait:it.ack?CALL_WAIT:CALL_GAP};return;}
+}
+function callTick(rdt){const f=G.floor;if(f){const talking=OPT.voice&&TTS&&(ttsCur||ttsQ.length||ptt);if(!talking)f.wait-=rdt;if(f.wait<=0||f.a.gone)G.floor=null;}if(!G.floor&&G.callQ.length)callPump();}
+function callAck(a){if(G.floor&&G.floor.a===a)G.floor={a,wait:CALL_GAP};G.callQ=G.callQ.filter(q=>q.a!==a);}
 // One transmission at a time, in order. Readbacks to your own instructions jump the queue.
 function tts(a,text,prio,rp){
  if(DRY||!OPT.voice||!TTS)return;const it={v:a.voice,al:a.al?a.al.icao:'',text,prio:!!prio,t:performance.now(),tries:0};ttsStat.queued++;it.rp=rp||radioFetch(it);if(prio)ttsHold=Math.min(ttsHold,performance.now()+(it.rp?0:200));
@@ -1008,7 +1022,7 @@ function transmit(raw,alts,src){
  select(best.ac);respond(best.ac,best.cmds);
 }
 function respond(a,cmds){
- if(a.gone||!G||G.over)return;
+ if(a.gone||!G||G.over)return;if(!DRY)callAck(a);
  const T=TYPES[a.type],out=[],sp=[],add=(d,s)=>{out.push(d);sp.push(s||d);},air=a.phase==='air'&&!a.handed;
  if(!cmds.length)add('say again');
  // once in a while a pilot misses the call and asks you to repeat it (never a landing, takeoff, crossing or go-around instruction, and only once per aircraft)
