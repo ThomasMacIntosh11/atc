@@ -383,7 +383,7 @@ function dijk(src,o){o=o||{};const n=GN.length,D=new Float64Array(n).fill(1e9),P
  const up=i=>{while(i>0){const p=(i-1)>>1;if(H[p][0]<=H[i][0])break;const x=H[p];H[p]=H[i];H[i]=x;i=p;}},
   down=i=>{for(;;){const l=2*i+1,r=l+1;let m=i;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===i)break;const x=H[m];H[m]=H[i];H[i]=x;i=m;}};
  while(H.length){const top=H[0],last=H.pop();if(H.length){H[0]=last;down(0);}const d=top[0],u=top[1];if(d>D[u])continue;if(u===o.dst)break;
-  for(const e of GN[u].e){if(o.ban!==undefined&&e.rw.includes(o.ban))continue;
+  for(const e of GN[u].e){if(o.ban!==undefined&&e.rw.includes(o.ban))continue;if(o.avoid&&o.avoid.has(e.to))continue;
    const nd=d+e.L*(o.via&&o.via.has(e.ref)?.3:1)*(e.lane?1.25:1)+(e.rw.length?.7:0);if(nd<D[e.to]){D[e.to]=nd;P[e.to]=u;PE[e.to]=e;H.push([nd,e.to]);up(H.length-1);}}}
  return{D,P,PE};}
 function route(src,dst,o){if(src<0||dst<0)return null;const r=dijk(src,Object.assign({dst},o));if(r.D[dst]>=1e9)return null;const nodes=[],edges=[];for(let u=dst;u!==src;u=r.P[u]){nodes.push(u);edges.push(r.PE[u]);}nodes.push(src);nodes.reverse();edges.reverse();
@@ -529,19 +529,59 @@ function enterRwy(a,s){
   return b.phase==='air'&&b.kind==='arr'&&b.est&&b.app&&ENDS[b.app].phys===ph&&locGeo(b,ENDS[b.app]).dist<1.5;});
  if(bad){G.st.inc++;alarm();score(-100,`RUNWAY INCURSION — ${a.cs} crossed runway ${physName(ph)} in front of ${bad.cs}`);}
 }
+// Who is in my way: anything on the ground within a wingspan of the next stretch of my route. I never drive through an aircraft
+// that is stopped (holding, waiting to cross, pushed back): I wait behind it until it moves.
+const halted=b=>b.phase!=='taxi'||b.push||b.pushOnly||b.stopCmd||(b.hs&&!b.hs.ok)||!b.path||b.pi>=b.path.length;
+function inWay(a,b,LA,R){let px=a.x,py=a.y,left=LA;for(let i=a.pi;i<a.path.length&&left>0;i++){const t=a.path[i],dx=t.x-px,dy=t.y-py,l=Math.hypot(dx,dy);if(l<1e-9)continue;
+  const k=clamp(((b.x-px)*dx+(b.y-py)*dy)/(l*l),0,Math.min(l,left)/l);if(Math.hypot(b.x-px-dx*k,b.y-py-dy*k)<R)return true;left-=l;px=t.x;py=t.y;}return false;}
+// A way round another aircraft: back to the taxiway junction behind me and on by another route, if nobody is in the way there.
+function planAround(a,o){
+ const P=a.path,endPt=P[P.length-1].n===undefined?P[P.length-1]:null,dp=endPt?P[P.length-2]:P[P.length-1],back=a.pi>0?P[a.pi-1]:null;if(!dp||dp.n===undefined)return null;
+ const src=back&&back.n!==undefined?back.n:nearNode(a.x,a.y),avoid=new Set([nearNode(o.x,o.y)]);if(P[a.pi]&&P[a.pi].n!==undefined)avoid.add(P[a.pi].n);
+ avoid.delete(src);avoid.delete(dp.n);if(src===dp.n)return null;
+ const rt=route(src,dp.n,{avoid,ban:a.kind==='dep'&&a.rwy?ENDS[a.rwy].phys:undefined});if(!rt)return null;
+ const probe={x:a.x,y:a.y,pi:0,path:rt.nodes.map(n=>GN[n])};
+ for(const b of G.ac)if(b!==a&&b!==o&&!b.gone&&(GNDPH.has(b.phase)||(b.phase==='gate'&&b.pushed))&&inWay(probe,b,.35,.024))return null;
+ rt.endPt=endPt;return rt;}
+function taxiAround(a,rt){const part=a.partial,ok=new Set(a.stops.filter(s=>s.ok).map(s=>s.ph));taxiPlan(a,rt,rt.endPt);a.partial=part;for(const s of a.stops)if(ok.has(s.ph))s.ok=true;a.rrT=G.t;}
+// Passing: where there is no way round, the two keep right and pass side by side.
+function sideStep(a,dt){const o=a.ghostW,want=o&&G.t<a.ghost&&!o.gone&&Math.hypot(o.x-a.x,o.y-a.y)<.1?.014:0,sd=(a.sd||0)+clamp(want-(a.sd||0),-.006*dt,.006*dt),h=a.hdg*D2R;
+ a.sd=sd;a.side=sd>1e-4?{x:Math.cos(h)*sd,y:-Math.sin(h)*sd}:null;}
+// Nose to nose (on one taxiway, or facing each other across a runway crossing): one of the two asks for another route, and if none
+// comes it backs off and goes round by itself. Only where there is no way round do the two keep right and pass side by side.
+function faceOff(a,blk){
+ if(halted(blk)||blk.blockBy!==a||a.blockT<=6||blk.blockT<=6)return false;if(a.id<blk.id)return true;
+ const who=x=>x.al?x.al.say:x.say,n=nodeRef(nearNode(a.x,a.y));
+ if(!a.n2n){a.n2n=G.t;pilot(a,`Ground, ${a.say}, we are nose to nose with the ${who(blk)}${n?' on '+n:''}, request another route`,`Ground, ${sayCs(a)}, we are nose to nose with the ${who(blk)}${n?' on '+sayRef(n):''}, request another route`);}
+ else if(G.t-a.n2n>20){a.n2n=0;
+  for(const[x,y]of[[a,blk],[blk,a]]){if(G.t-(x.rrT||-1e9)<90)continue;const rt=planAround(x,y);if(!rt)continue;taxiAround(x,rt);
+   pilot(x,`${x.say}, going around the ${who(y)}${rt.refs.length?' via '+rt.refs.slice(0,3).join(' '):''}`,`${sayCs(x)}, going around the ${who(y)}${rt.refs.length?' via '+rt.refs.slice(0,3).map(sayRef).join(', '):''}`);return true;}
+  a.ghost=blk.ghost=G.t+30;a.ghostW=blk;blk.ghostW=a;a.gHold=blk.gHold=G.t+2.5;}
+ return true;}
 function taxi(a,dt){
+ sideStep(a,dt);
  const p=a.path;let on=null;for(const s of a.stops)if(a.pi>s.e0&&a.pi<=s.e1+1&&distToRwy(s.ph,a.x,a.y)<.047)on=s;
  if(on&&a.onRwy!==on.ph)enterRwy(a,on);a.onRwy=on?on.ph:null;
  if(on)for(const b of G.ac)if(b!==a&&!b.gone&&['roll','rollout','stop'].includes(b.phase)&&Math.hypot(b.x-a.x,b.y-a.y)<.028){crash(a,b,'RUNWAY COLLISION');return;}
- if(a.stopCmd){a.gs=a.ias=0;return;}
+ if(a.stopCmd){a.gs=a.ias=0;a.blockBy=null;return;}
  if(a.hs){if(!a.hs.ok){a.gs=a.ias=0;a.hsT+=dt;if(a.hsT>1.5&&!a.hs.asked){a.hs.asked=true;const n=physName(a.hs.ph);pilot(a,`${a.say}, holding short runway ${n}, request crossing`,`${sayCs(a)}, holding short runway ${sayRwy(n)}, request crossing`);}return;}
-  const q=p[Math.min(a.hs.e1+1,p.length-1)];a.noRoom=G.ac.some(b=>b!==a&&!b.gone&&GNDPH.has(b.phase)&&Math.hypot(b.x-q.x,b.y-q.y)<.075);if(a.noRoom){a.gs=a.ias=0;return;}a.hs=null;}
- if(a.pi>=p.length){arrive(a);return;}
+  const q=p[Math.min(a.hs.e1+1,p.length-1)],nb=G.ac.find(b=>b!==a&&!b.gone&&GNDPH.has(b.phase)&&!(a.ghostW===b&&G.t<a.ghost)&&Math.hypot(b.x-q.x,b.y-q.y)<.075);a.noRoom=!!nb;
+  if(nb){a.gs=a.ias=0;if(a.blockBy!==nb){a.blockBy=nb;a.blockT=0;}a.blockT+=dt;faceOff(a,nb);return;}a.hs=null;}
+ if(a.pi>=p.length){a.blockBy=null;arrive(a);return;}
  const t=p[a.pi],dx=t.x-a.x,dy=t.y-a.y,l=Math.hypot(dx,dy),v=a.push?4:on?15:20;
- if(l>1e-6&&!a.push&&G.t>(a.ghost||0)){const ux=dx/l,uy=dy/l;let blk=null;
-  for(const b of G.ac){if(b===a||b.gone||!GNDPH.has(b.phase)||b.push)continue;const rx=b.x-a.x,ry=b.y-a.y,d=Math.hypot(rx,ry);if(d<.055&&d>1e-6&&(rx*ux+ry*uy)/d>.55){blk=b;break;}}
-  if(blk){a.gs=a.ias=0;a.blockBy=blk;a.blockT+=dt;if(blk.blockBy===a&&a.blockT>10)a.ghost=blk.ghost=G.t+25;return;}}
- a.blockBy=null;a.blockT=0;const st=v/3600*dt;a.gs=a.ias=v;
+ if(l>1e-6&&a.push){   // pushing back: wait for anyone already standing where the push ends
+  if(G.ac.some(b=>b!==a&&!b.gone&&(GNDPH.has(b.phase)||(b.phase==='gate'&&b.pushed))&&b.blockBy!==a&&(!b.push||b.id<a.id)&&inWay(a,b,.08,.022))){a.gs=a.ias=0;return;}}
+ if(l>1e-6&&!a.push){let blk=null;
+  for(const b of G.ac){if(b===a||b.gone||!(GNDPH.has(b.phase)||(b.phase==='gate'&&b.pushed))||(a.ghostW===b&&G.t<a.ghost))continue;
+   if(!inWay(a,b,.06,.024))continue;
+   if(!halted(b)&&a.id<b.id&&inWay(b,a,.06,.024)&&!inWay(a,b,.06,.016))continue;   // we are in each other's way but it is not on my taxiway: I go first, it waits
+   blk=b;break;}
+  if(blk){a.gs=a.ias=0;if(a.blockBy!==blk){a.blockBy=blk;a.blockT=0;}a.blockT+=dt;
+   if(faceOff(a,blk)){}
+   else if(a.blockT>40&&a.blkCall!==blk.id&&(blk.phase==='gate'||blk.phase==='clear'||(blk.phase==='taxi'&&(blk.stopCmd||blk.pi>=blk.path.length)))){a.blkCall=blk.id;
+    const n=nodeRef(nearNode(a.x,a.y)),who=blk.al?blk.al.say:blk.say;pilot(a,`Ground, ${a.say}, we are stopped behind the ${who}${n?' on '+n:''}`,`Ground, ${sayCs(a)}, we are stopped behind the ${who}${n?' on '+sayRef(n):''}`);}
+   return;}}
+ a.blockBy=null;a.blockT=0;a.n2n=0;if(G.t<(a.gHold||0)){a.gs=a.ias=0;return;}const st=v/3600*dt;a.gs=a.ias=v;
  if(l<=st){a.x=t.x;a.y=t.y;if(!a.pushOnly)a.push=false;const s=a.stops.find(s=>s.i===a.pi&&!s.ok);if(s){a.hs=s;a.hsT=0;}else{a.pi++;if(a.pi>=p.length)arrive(a);}}
  else{a.x+=dx/l*st;a.y+=dy/l*st;const want=Math.atan2(dx,dy)/D2R+(a.push?180:0),df=((want-a.hdg+540)%360)-180,mx=45*dt;a.hdg=norm360(a.hdg+clamp(df,-mx,mx));}
 }
@@ -565,7 +605,7 @@ function spawnGate(){
 function gndTag(a){
  switch(a.phase){
   case'gate':return a.pushed?'PUSHED · TAXI?':'GATE '+a.gate.ref+' · PUSH?';
-  case'taxi':return a.partial&&a.pi>=a.path.length?a.partial.d.replace(/^hold/,'HOLDING').replace('at the end of','· END OF').replace('short of','SHORT OF').replace('short runway','SHORT'):a.hs&&!a.hs.ok?'HOLD SHORT '+physName(a.hs.ph):a.stopCmd?'HOLDING POSN':a.push||a.pushOnly?'PUSHBACK':a.kind==='dep'?'TAXI → '+a.rwy:'TAXI → '+a.gate.ref;
+  case'taxi':return a.partial&&a.pi>=a.path.length?a.partial.d.replace(/^hold/,'HOLDING').replace('at the end of','· END OF').replace('short of','SHORT OF').replace('short runway','SHORT'):a.hs&&!a.hs.ok?'HOLD SHORT '+physName(a.hs.ph):a.stopCmd?'HOLDING POSN':a.push||a.pushOnly?'PUSHBACK':a.blockBy&&a.blockT>2?(halted(a.blockBy)?'WAITING BEHIND '+a.blockBy.cs:'GIVING WAY'):a.kind==='dep'?'TAXI → '+a.rwy:'TAXI → '+a.gate.ref;
   case'clear':return G.gnd?'CLEAR · GATE '+a.gate.ref+'?':'CLEAR · GND?';
   default:{const kt=' '+Math.round(a.ias)+'KT';return({hold:'HOLD SHORT',enter:'LINING UP',lined:a.clrTO?'T/O CLRD':'LINED UP',roll:'ROLLING'+kt,stop:'ABORT'+kt,rollout:'LANDED'+kt,vacate:'VACATING',away:'WITH GND'})[a.phase];}
  }
@@ -1244,7 +1284,7 @@ function draw(cv,V,tw){
   for(const st of sa.stops){if(st.e1+1<sa.pi)continue;const q=sa.path[st.i];c.fillStyle=st.ok?'#84f3a8':'#ff5a5a';c.fillRect(X(q.x)-4,Y(q.y)-4,8,8);}
   const z=sa.path[sa.path.length-1];c.strokeStyle='#fff';c.strokeRect(X(z.x)-5,Y(z.y)-5,10,10);}}
  // aircraft: radar targets from far out, aircraft shapes at true heading up close
- const boxes=[],hit=[],items=[],pos=a=>live||a.phase!=='air'?a:{x:a.dx,y:a.dy};
+ const boxes=[],hit=[],items=[],pos=a=>live||a.phase!=='air'?(a.side&&a.phase==='taxi'?{x:a.x+a.side.x,y:a.y+a.side.y}:a):{x:a.dx,y:a.dy};
  for(const a of G.ac){const q=pos(a),px=X(q.x),py=Y(q.y);if(px<-40||py<-40||px>W+40||py>H+40)continue;
   const sz=P>=40?Math.max(a.wake==='J'?20:a.wake==='H'?17:14,(a.wake==='J'?.043:a.wake==='H'?.033:.019)*P):0,bs=Math.max(10,sz);items.push({a,px,py,sz});boxes.push({x:px-bs/2,y:py-bs/2,w:bs,h:bs});}
  c.font=(tw?'10px ':'10.5px ')+FONT;
@@ -1304,7 +1344,7 @@ function taxiStatus(a){
  const nx=a.stops.find(s=>!s.ok&&s.e1+1>=a.pi);
  if(a.pushOnly)return{txt:'PUSHBACK'+(a.preTaxi?' · THEN TAXI RWY '+a.preTaxi.r:''),cls:''};
  if(a.luPend)return{txt:'TAXI → RWY '+a.rwy+(a.luPend.to?' · T/O CLRD':' · LINE UP CLRD'),cls:'ok'};
- return{txt:'TAXI → '+(a.kind==='dep'?'RWY '+a.rwy:'GATE '+a.gate.ref)+(nx?' · HOLD SHORT '+physName(nx.ph):a.blockBy?' · GIVING WAY':''),cls:''};}
+ return{txt:'TAXI → '+(a.kind==='dep'?'RWY '+a.rwy:'GATE '+a.gate.ref)+(nx?' · HOLD SHORT '+physName(nx.ph):a.blockBy?(halted(a.blockBy)?' · BEHIND '+a.blockBy.cs:' · GIVING WAY'):''),cls:''};}
 function stripStatus(a){
  if(a.kind==='arr'){
   if(a.phase==='rollout'||a.phase==='vacate')return{txt:a.gnd?'ON RUNWAY · GND WHEN CLEAR':'ON RUNWAY',cls:'ok'};
