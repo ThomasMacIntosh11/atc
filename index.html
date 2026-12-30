@@ -354,6 +354,9 @@ function route(src,dst,o){if(src<0||dst<0)return null;const r=dijk(src,Object.as
  const runs=[];for(const e of edges){const l=runs[runs.length-1];if(l&&l.ref===e.ref)l.L+=e.L;else runs.push({ref:e.ref,L:e.L});}
  const refs=[];for(const u of runs)if(u.ref&&u.L>.012&&refs[refs.length-1]!==u.ref)refs.push(u.ref);
  let len=0;edges.forEach(e=>len+=e.L);return{nodes,edges,refs,len};}
+// label anchors: one per named taxiway piece, repeated every 0.35 NM along long ones
+const TWLAB=[];TW.forEach(t=>{if(!t.ref)return;const n=Math.max(1,Math.round(t.L/.35));for(let k=0;k<n;k++){let want=(k+.5)/n*t.L,i=1;for(;i<t.p.length;i++){const d=Math.hypot(t.p[i].x-t.p[i-1].x,t.p[i].y-t.p[i-1].y);if(want<=d||i===t.p.length-1){const f=d?Math.min(1,want/d):0;TWLAB.push({x:t.p[i-1].x+(t.p[i].x-t.p[i-1].x)*f,y:t.p[i-1].y+(t.p[i].y-t.p[i-1].y)*f,ref:t.ref,L:t.L,lane:t.lane});break;}want-=d;}}});
+TWLAB.sort((a,b)=>(a.lane-b.lane)||(b.L-a.L));
 const RDC={};function rdist(ph){return RDC[ph]||(RDC[ph]=dijk(REFN,{ban:ph}).D);}   // taxi distance from the terminals without touching runway ph
 // Gates by terminal: D, E, F are Terminal 1 (Air Canada and partners), A, B, C are Terminal 3.
 const T1=new Set('ACA JZA ROU UAL DLH THY EVA AIC ETH CMP AVA LOT TAP UAE'.split(' ')),CARGO=new Set(['FDX','UPS','CJT']),GREF=new Set(GATES.map(g=>g.ref));
@@ -365,7 +368,6 @@ const nodeRef=n=>{if(n===undefined||n<0)return'';for(const e of GN[n].e)if(e.ref
 // taxiway the aircraft is already standing on is free for the first 0.2 NM. Returns {fail,maxK} if it cannot be done.
 // o.relax finds the nearest workable route anyway and lists the taxiways the controller left out (missing).
 const REFLEN={};TW.forEach(t=>{if(t.ref&&!t.lane)REFLEN[t.ref]=(REFLEN[t.ref]||0)+t.L;});
-{const big={};TW.forEach(t=>{if(t.ref&&!t.lane&&(!big[t.ref]||t.L>big[t.ref].L))big[t.ref]=t;});TW.forEach(t=>{t.lab=!!t.ref&&!t.lane&&(t.L>=.06||big[t.ref]===t);});}
 function routeVia(src,dst,V,o){o=o||{};const K=V.length,S=K+1,n=GN.length,D=new Float64Array(n*S).fill(1e9),U=new Float64Array(n*S),R=new Float64Array(n*S),Fs=new Float64Array(n*S),VI=new Uint8Array(n*S),LR=new Array(n*S),P=new Int32Array(n*S).fill(-1),PE=new Array(n*S),H=[[0,src*S]],free=o.free||new Set();D[src*S]=0;let maxK=0;
  const up=i=>{while(i>0){const p=(i-1)>>1;if(H[p][0]<=H[i][0])break;const x=H[p];H[p]=H[i];H[i]=x;i=p;}},
   down=i=>{for(;;){const l=2*i+1,r=l+1;let m=i;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===i)break;const x=H[m];H[m]=H[i];H[i]=x;i=m;}};
@@ -994,7 +996,7 @@ function placeTag(a,key,px,py,w,h,boxes,W,H){
 }
 function draw(cv,V,tw){
  const W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;const pw=Math.round(W*dpr),ph=Math.round(H*dpr);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
- const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#020709';c.fillRect(0,0,W,H);
+ const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.globalAlpha=1;c.setLineDash([]);c.lineWidth=1;c.textAlign='left';c.fillStyle='#020709';c.fillRect(0,0,W,H);
  const P=V.ppn,X=x=>W/2+(x-V.cx)*P,Y=y=>H/2-(y-V.cy)*P,F=G?G.F:FLOWS.W,blink=Math.floor(performance.now()/350)%2===0,live=tw||P>=40,close=P>=60;
  const line=(x1,y1,x2,y2)=>{c.beginPath();c.moveTo(X(x1),Y(y1));c.lineTo(X(x2),Y(y2));c.stroke();};
  const poly=(pts,shut)=>{c.beginPath();for(let i=0;i<pts.length;i++){const p=pts[i];i?c.lineTo(X(p.x),Y(p.y)):c.moveTo(X(p.x),Y(p.y));}if(shut)c.closePath();};
@@ -1010,7 +1012,11 @@ function draw(cv,V,tw){
   c.lineWidth=1;c.lineCap='butt';c.lineJoin='miter';
   if(P>=110){c.fillStyle='#d1a22f';for(const h of HOLDS)c.fillRect(X(h.x)-1.5,Y(h.y)-1.5,3,3);c.strokeStyle='#3f7f99';for(const g of GATES)c.strokeRect(X(g.x)-2.5,Y(g.y)-2.5,5,5);}
   if(P>=420){c.fillStyle='#4d8ba3';c.font='9px '+FONT;for(const g of GATES)c.fillText(g.ref,X(g.x)+5,Y(g.y)+3);}
-  if(P>=(G.gnd?120:230)){c.fillStyle='#6d9bad';c.font='bold 10px '+FONT;c.textAlign='center';for(const t of TW){if(!t.lab||(P<230&&t.L<.1))continue;const m=t.p[t.p.length>>1];c.fillText(t.ref,X(m.x),Y(m.y)+3);}c.textAlign='left';}
+  if(P>=70){c.font='bold 10px '+FONT;c.textAlign='center';const put=[];   // every named taxiway gets a label; longest first, dropped only where two would overlap
+   for(const l of TWLAB){const x=X(l.x),y=Y(l.y);if(x<-20||x>W+20||y<-10||y>H+10)continue;const w=l.ref.length*6.4+6;
+    if(put.some(q=>(Math.abs(q.x-x)<(q.w+w)/2+3&&Math.abs(q.y-y)<13)||(q.ref===l.ref&&Math.hypot(q.x-x,q.y-y)<110)))continue;put.push({x,y,w,ref:l.ref});
+    c.fillStyle='rgba(3,14,16,.8)';c.fillRect(x-w/2,y-6,w,12);c.fillStyle=l.lane?'#5d8696':'#9fd0e2';c.fillText(l.ref,x,y+3.5);}
+   c.textAlign='left';}
  }
  // range rings
  c.strokeStyle='#0f2b2c';c.fillStyle='#24605a';c.font='9px '+FONT;const sr=P>260?.5:P>110?1:P>22?2:P>9?5:10,far=Math.hypot(X(0)-W/2,Y(0)-H/2)+Math.hypot(W,H)/2;
@@ -1134,11 +1140,13 @@ function select(a){if(!G)return;G.sel=a;ui(true);}
 /* ================= input on screens ================= */
 function hitTest(cv,x,y){let best=null,bd=1e9;for(const h of cv._hit||[]){const d=Math.hypot(h.x-x,h.y-y);if(d<(h.r||15)+4&&d<bd){bd=d;best=h.a;}}return best;}
 // scroll or pinch to zoom, drag to pan, double-click to zoom in: works on both radar screens
-function attachView(cv,V,btns){let drag=null;
+function attachView(cv,V,btns){let drag=null,wT=0;
  cv.addEventListener('mousedown',e=>{drag={x:e.offsetX,y:e.offsetY,cx:V.cx,cy:V.cy,moved:false};});
  cv.addEventListener('mousemove',e=>{if(cv===cvS)mouse={x:e.offsetX,y:e.offsetY};if(!drag)return;const dx=e.offsetX-drag.x,dy=e.offsetY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;if(drag.moved){V.cx=drag.cx-dx/V.ppn;V.cy=drag.cy+dy/V.ppn;V.mode=null;syncBtns();}});
  window.addEventListener('mouseup',e=>{if(drag&&!drag.moved&&e.target===cv){const a=hitTest(cv,e.offsetX,e.offsetY);if(a||cv===cvS)select(a);}drag=null;});
- cv.addEventListener('wheel',e=>{e.preventDefault();zoomBy(V,cv,Math.exp(-e.deltaY*(e.ctrlKey?.012:.002)),e.offsetX,e.offsetY);syncBtns();},{passive:false});
+ // A mouse wheel on a Mac reports only a few pixels per click, so the first step of each scroll zooms at least 10%.
+ cv.addEventListener('wheel',e=>{e.preventDefault();const now=performance.now(),dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?400:1);if(!dy)return;
+  let st=Math.abs(dy)*(e.ctrlKey?.012:.002);if(!e.ctrlKey&&now-wT>180)st=Math.max(st,.1);wT=now;zoomBy(V,cv,Math.exp(-Math.sign(dy)*Math.min(st,.6)),e.offsetX,e.offsetY);syncBtns();},{passive:false});
  cv.addEventListener('dblclick',e=>{zoomBy(V,cv,2,e.offsetX,e.offsetY);syncBtns();});
  $(btns).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.r)fitRange(V,cv,+b.dataset.r);else if(b.dataset.v==='apt')fitApt(V,cv);else if(b.dataset.v==='final')fitFinal(V,cv);else if(b.dataset.z)zoomBy(V,cv,b.dataset.z==='+'?1.6:1/1.6);syncBtns();});
 }
@@ -1182,13 +1190,22 @@ setTilt(true);setVoice(true);
 
 /* ================= main loop ================= */
 let last=performance.now(),lastUI=0;
+// One fault must never stop the screens: each part of a frame is fenced off, and a fault is shown once and saved by the helper for a fix.
+const oopsSeen=new Set();
+function oops(where,e){const msg=String(e&&e.message||e),k=where+': '+msg;if(oopsSeen.has(k)||oopsSeen.size>20)return;oopsSeen.add(k);
+ try{console.error(where,e);}catch(_){}
+ try{if(G)logLine('sys','','Fault in the '+where+' ('+msg+'). The game kept running and the details were saved.');}catch(_){}
+ try{if(location.protocol.startsWith('http'))fetch('/log',{method:'POST',body:JSON.stringify({at:new Date().toISOString(),src:'error',where,msg,stack:String(e&&e.stack||'').slice(0,1500),sel:G&&G.sel?G.sel.cs+'/'+G.sel.kind+'/'+G.sel.phase:null,t:G?Math.round(G.t):null,view:[cvS.clientWidth,cvS.clientHeight,Math.round(VS.ppn*10)/10]})}).catch(()=>{});}catch(_){}}
+function guard(where,f){try{f();}catch(e){oops(where,e);}}
 function frame(now){
- const rdt=Math.min(.1,(now-last)/1000);last=now;
- if(G&&!G.paused&&!G.over){let s=rdt*G.speed;while(s>1e-6){const h=Math.min(.25,s);step(h);s-=h;if(G.over)break;}}
- draw(cvS,VS,false);draw(cvT,VT,true);
- if(now-lastUI>300){ui();lastUI=now;}
+ const rdt=Math.min(.1,(now-last)/1000)||0;last=now;
+ if(G&&!G.paused&&!G.over)guard('simulation',()=>{let s=rdt*(G.speed||1);while(s>1e-6){const h=Math.min(.25,s);step(h);s-=h;if(G.over)break;}});
+ guard('radar screen',()=>draw(cvS,VS,false));guard('tower screen',()=>draw(cvT,VT,true));
+ if(now-lastUI>300){lastUI=now;guard('panels',()=>ui());}
  requestAnimationFrame(frame);
 }
+window.addEventListener('error',e=>oops('page',e.error||e.message));
+window.addEventListener('unhandledrejection',e=>oops('page',e.reason));
 window.addEventListener('resize',()=>{dpr=window.devicePixelRatio||1;refit(VS,cvS);refit(VT,cvT);});
 setRange(45);fitFinal(VT,cvT);syncBtns();requestAnimationFrame(frame);
 window.ATC={OPT,newGame,routeVia,planRoute,nodeRef,voiceFor,AIRLINES,get RV(){return RV;},GN,GATES,route,dijk,TW,HOLDS,RWP,physName,ENDS,VS,VT,holdPath,ttsStat,get ttsQ(){return ttsQ.length;},get G(){return G;},transmit,step,parseTx,tokenize,respond};
