@@ -1,6 +1,24 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "yyz-atc", "runtimeExecutable": "python3", "runtimeArgs": ["server.py", "8720"], "port": 8720 }
+    {
+      "name": "yyz-atc",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "server.py",
+        "8720"
+      ],
+      "port": 8720
+    },
+    {
+      "name": "yyz-atc-test",
+      "runtimeExecutable": "test-version/.venv/bin/python",
+      "runtimeArgs": [
+        "-I",
+        "test-version/server.py",
+        "8721"
+      ],
+      "port": 8721
+    }
   ]
 }
