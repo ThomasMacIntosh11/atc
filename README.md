@@ -27,6 +27,10 @@ for a model. Turn it off with **AI-written pilot wording** on the start screen.
 Say **standby** to a pilot to acknowledge the call and come back later. The aircraft waits
 quietly and reminds you once if two minutes pass.
 
+Information with nothing to do ("we will line you up after the landing traffic", "number two for
+departure", "traffic is a CRJ on a three mile final", "expect a short delay") is not carried out.
+The pilot answers "roger", and if it was about a wait, waits quietly as after a standby.
+
 ### Fresh lines from Claude (optional)
 
 With an Anthropic API key, the game asks Claude for a new batch of lines when a shift starts and

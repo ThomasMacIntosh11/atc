@@ -469,6 +469,36 @@
    "thank you",
    "no rush on our end",
    "we know the way"
+  ],
+  "r_ack": [
+   "roger",
+   "copy",
+   "copied",
+   "understood",
+   "roger, understood",
+   "okay, copied",
+   "got it, roger",
+   "wilco"
+  ],
+  "r_ackw": [
+   "roger, standing by",
+   "copy, standing by",
+   "roger, we'll be ready",
+   "understood, we'll wait",
+   "okay, copied, standing by",
+   "roger, ready when you are",
+   "copied, no rush",
+   "alright, understood, we'll be ready",
+   "roger, we'll wait for your call"
+  ],
+  "r_ackt": [
+   "looking for traffic",
+   "looking for the traffic",
+   "roger, looking",
+   "traffic in sight",
+   "we have the traffic",
+   "roger, we have them in sight",
+   "looking"
   ]
  }
 }
