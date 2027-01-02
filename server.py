@@ -19,6 +19,8 @@ import threading
 import time
 import wave
 
+import ai_server  # optional: fresh pilot wording from Claude
+
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8721  # test version; the working game uses 8720
 ROOT = os.path.dirname(os.path.abspath(__file__))
 FN_MASK = 0x800000  # kCGEventFlagMaskSecondaryFn
@@ -194,6 +196,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path.startswith('/ai/'):
+            return ai_server.handle(self)
         if self.path.split('?')[0] == '/fn':
             return self.stream()
         if self.path.split('?')[0] == '/voices':
@@ -213,6 +217,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if self.path.startswith('/ai/'):
+            return ai_server.handle(self)
         # the page reports what the speech recogniser heard, so it can be tuned (kept locally only)
         if self.path == '/log':
             body = self.rfile.read(min(int(self.headers.get('Content-Length', '0') or 0), 16384))

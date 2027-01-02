@@ -5,3 +5,4 @@ __pycache__/
 # neural voice engine (local only)
 .venv/
 neural/models/
+.venv-ai/

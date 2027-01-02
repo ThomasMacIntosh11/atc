@@ -27,6 +27,19 @@ for a model. Turn it off with **AI-written pilot wording** on the start screen.
 Say **standby** to a pilot to acknowledge the call and come back later. The aircraft waits
 quietly and reminds you once if two minutes pass.
 
+### Fresh lines from Claude (optional)
+
+With an Anthropic API key, the game asks Claude for a new batch of lines when a shift starts and
+every few minutes after, so each session sounds different. Readbacks stay instant: the new lines
+are templates too, checked by the same rules, and join the ones that ship.
+
+    python3.12 -m venv .venv-ai && .venv-ai/bin/pip install anthropic
+
+Then paste the key into the box on the start screen. It is stored in the macOS Keychain, not in
+a file. Setting `ANTHROPIC_API_KEY` before starting the game works too. Each batch is one request
+to `claude-opus-5-6` (`ATC_CLAUDE_MODEL` changes the model), and the start screen shows what the
+session has cost. The server writes at most one batch every 90 seconds and 20 per run.
+
 `python3 tools/ailines.py` checks every line against the rules (placeholders intact, no
 numbers, key words present). `python3 tools/ailines.py write` asks a local Ollama model for
 more lines; the models tried so far write less believable radio than the lines that ship.
