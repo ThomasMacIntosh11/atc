@@ -26,6 +26,10 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location('ai_server', os.path.join(ROOT, 'ai_server.py'))
 ai_server = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ai_server)
+# optional: live traffic, the real aircraft around the airport
+_spec = importlib.util.spec_from_file_location('live_server', os.path.join(ROOT, 'live_server.py'))
+live_server = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(live_server)
 FN_MASK = 0x800000  # kCGEventFlagMaskSecondaryFn
 
 try:
@@ -201,6 +205,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith('/ai/'):
             return ai_server.handle(self)
+        if self.path.startswith('/live/'):
+            return live_server.handle(self)
         if self.path.split('?')[0] == '/fn':
             return self.stream()
         if self.path.split('?')[0] == '/voices':

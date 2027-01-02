@@ -120,7 +120,7 @@ body.tx #pttBtn{background:linear-gradient(#3a1d1b,#261312);color:#fff}
 <div id="room" class="tilt">
  <div id="desk">
   <div class="mon" data-label="SURFACE · INFORMATION">
-   <div class="scr"><div class="hd"><span>SURFACE / FINAL</span><span id="twrWind"></span></div><canvas id="twr"></canvas><div class="ovl bl" style="font-size:8px;color:#2f5a50">© OpenStreetMap</div><div class="ovl br" id="trng"><button data-v="final">FINAL</button><button data-v="apt">RWYS</button><button data-z="-">−</button><button data-z="+">+</button></div></div>
+   <div class="scr"><div class="hd"><span>SURFACE / FINAL</span><span id="twrWind"></span></div><canvas id="twr"></canvas><div class="ovl bl" style="font-size:8px;color:#2f5a50">© OpenStreetMap<span id="liveCrG"></span></div><div class="ovl br" id="trng"><button data-v="final">FINAL</button><button data-v="apt">RWYS</button><button data-z="-">−</button><button data-z="+">+</button></div></div>
    <div class="scr info"><div class="hd"><span>ATIS · SELECTED</span><span id="clock"></span></div><div id="info"></div></div>
    <i class="led"></i>
   </div>
@@ -170,6 +170,7 @@ body.tx #pttBtn{background:linear-gradient(#3a1d1b,#261312);color:#fff}
   <label><input type="checkbox" id="oLight"> Light mode</label>
   <label title="Wake-turbulence spacing behind heavies, the odd emergency and pilot go-around, and any runway layout"><input type="checkbox" id="oHard"> Surprises (emergencies, go-arounds, wake spacing)</label>
   <label title="Pilots choose from many AI-written ways to say each call and readback, so no two aircraft sound the same. Off: the standard script."><input type="checkbox" id="oAI"> AI-written pilot wording <span id="aiN" style="opacity:.6"></span></label>
+  <label title="The aircraft are the real flights around this airport right now: real arrivals as they come into range, real departures as they get ready at their stands. Lighter traffic settings give you a share of them."><input type="checkbox" id="oLive"> Live traffic <span id="liveN" style="opacity:.6"></span> <a id="liveCr" href="https://adsb.fi/" target="_blank" rel="noopener" style="opacity:.75;color:inherit" hidden>data: adsb.fi</a></label>
  </div>
  <div class="mic" id="aiLive" hidden><span id="aiLiveTxt" style="flex:1"></span><input type="password" id="aiKey" placeholder="paste API key (sk-ant-…)" autocomplete="off" spellcheck="false"><button id="aiKeyGo" class="mini">Save key</button><button id="aiKeyRm" class="mini" hidden>Remove key</button></div>
  <div class="mic"><i id="chkLamp"></i><span id="chkTxt" style="flex:1">Mic check: hold <kbd>fn</kbd> and say “<span id="micEx">Air Canada 720</span>, cleared to land”. The lamp should light.</span></div>
@@ -287,7 +288,7 @@ const digits=s=>String(s).split('').join(' ');
 const sayAlt=ft=>{if(ft>=18000)return'flight level '+digits(Math.round(ft/100));const t=Math.floor(ft/1000),h=Math.round(ft%1000/100);return(t?digits(t)+' thousand':'')+(h?' '+h+' hundred':'');};
 const dispAlt=ft=>ft>=18000?'FL'+Math.round(ft/100):ft.toLocaleString('en-US');
 const sayRwy=r=>digits(r.slice(0,2))+(r[2]==='L'?' left':r[2]==='R'?' right':'');
-const grp=n=>{n=String(n);if(n.length<=2)return n;const two=s=>s[0]==='0'?digits(s):s;if(n.length===3)return n[0]+' '+two(n.slice(1));return two(n.slice(0,2)).replace(/^0 /,'0 ')+' '+two(n.slice(2));};
+const grp=n=>{n=String(n);const lm=/^(\d*)([A-Z]+)$/.exec(n);if(lm)return(lm[1]?grp(lm[1])+' ':'')+[...lm[2]].map(c=>NATO[c.charCodeAt(0)-65]).join(' ');if(n.length<=2)return n;const two=s=>s[0]==='0'?digits(s):s;if(n.length===3)return n[0]+' '+two(n.slice(1));return two(n.slice(0,2)).replace(/^0 /,'0 ')+' '+two(n.slice(2));};
 const hvy=a=>a.wake==='H'?' heavy':a.wake==='J'?' super':'';
 const sayCs=a=>a.al.say+' '+grp(a.num)+hvy(a);
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
@@ -296,6 +297,7 @@ const FQ=AP?AP.fq:{twr:'118.7',arr:'124.475',gnd:'121.9',dep:'127.575'},sayFq=f=
 /* ================= game state ================= */
 let G=null;
 function genFlight(quad){
+ if(LIVE.next){const f=LIVE.next.f;LIVE.next=null;return f;}
  for(let k=0;k<200;k++){
   let r=Math.random()*ALW,al=AIRLINES[0];for(const a of AIRLINES){r-=a.w;if(r<=0){al=a;break;}}
   const rt=pick(al.routes),q=QUAD[rt.ap]||'SE';if(quad&&q!==quad&&k<150)continue;
@@ -401,6 +403,7 @@ const RDC={};function rdist(ph){return RDC[ph]||(RDC[ph]=dijk(REFN,{ban:ph}).D);
 const T1=new Set('ACA JZA ROU UAL DLH THY EVA AIC ETH CMP AVA LOT TAP UAE'.split(' ')),CARGO=new Set(['FDX','UPS','CJT']),GREF=new Set(GATES.map(g=>g.ref));
 const REACH={};function reach(r){if(REACH[r])return REACH[r];const ph=ENDS[r].phys,S=new Set(),st=[holdPath(r).node];while(st.length){const u=st.pop();if(u<0||S.has(u))continue;S.add(u);for(const e of GN[u].e)if(!e.rw.includes(ph)&&!S.has(e.to))st.push(e.to);}return REACH[r]=S;}   // everywhere a departure can taxi from without crossing its own runway
 function freeGate(a,r){const used=new Set(G.ac.filter(b=>b.gate&&!b.left&&!b.gone).map(b=>b.gate)),f=GATES.filter(g=>g.n>=0&&!used.has(g)&&(!r||reach(r).has(g.n)));if(!f.length)return null;
+ if(a&&a.lp)return f.slice().sort((p,q)=>Math.hypot(p.x-a.lp.x,p.y-a.lp.y)-Math.hypot(q.x-a.lp.x,q.y-a.lp.y))[0];   // live traffic: the free stand nearest the real aircraft
  const ic=a&&a.al?a.al.icao:'',own=AP||CARGO.has(ic)?f:f.filter(g=>/^[DEF]/.test(g.ref)===T1.has(ic));return pick(own.length?own:f);}
 const nodeRef=n=>{if(n===undefined||n<0)return'';for(const e of GN[n].e)if(e.ref&&!e.lane)return e.ref;return'';};
 // The route the controller gave, followed exactly: named taxiways V must be used in that order. Unnamed links and apron lanes
@@ -641,17 +644,19 @@ function newGame(){
  G={d,F,fk,t:0,clock:rint(11,22)*3600+rint(0,3599),ac:[],sel:null,score:0,st:{land:0,dep:0,ga:0,sep:0,lost:0,inc:0,gate:0},gnd:R.gnd,nextArr:25,nextDep:35,lastFix:{},reQ:[],conf:new Map(),
   over:false,paused:false,callQ:[],floor:null,speed:OPT.speed,wind:{dir:F.wind[0]+rint(-1,1)*10,spd:rint(F.wind[1],F.wind[2])},atis:rint(0,25),sweepT:0,sepT:0,uid:1,alt:(29.92+rnd(-.25,.25)).toFixed(2)};
  const A=F.arr;
- if(d.twr){A.forEach((r,i)=>{const a=mkAc('arr',genFlight());putFinal(a,r,i?12.5:7);G.ac.push(a);});}
+ const live=liveStart();   // with live traffic the shift starts empty and fills with real flights
+ if(live){}
+ else if(d.twr){A.forEach((r,i)=>{const a=mkAc('arr',genFlight());putFinal(a,r,i?12.5:7);G.ac.push(a);});}
  else{
   const a=mkAc('arr',genFlight());putFinal(a,A[0],13);G.ac.push(a);
   FIXES.filter((f,i)=>i%2===0).forEach(f=>spawnFix(f,rnd(24,29),true));
  }
- F.dep.forEach(r=>spawnDep(r,true));
+ if(!live)F.dep.forEach(r=>spawnDep(r,true));
  G.ac.forEach(a=>sweep(a,true));
  setRange(d.rng);if(d.twr||G.gnd)fitApt(VT,cvT);else fitFinal(VT,cvT);syncBtns();
  $('#fqArr label').textContent=d.twr?'ARR':'ARR · YOU';$('#fqGnd label').textContent=G.gnd?'GND · YOU':'GND · HAND OFF';$('#fqGnd').classList.toggle('ho',!G.gnd);
  $('#log').innerHTML='';
- logLine('sys','',`Shift started. ${d.name}${G.gnd?' + Ground':''}. Information ${NATO[G.atis]}: wind ${pad(G.wind.dir,3)} at ${G.wind.spd}, landing ${A.join(' and ')}, departing ${F.dep.join(' and ')}.`);aiFresh();
+ logLine('sys','',`Shift started. ${d.name}${G.gnd?' + Ground':''}. Information ${NATO[G.atis]}: wind ${pad(G.wind.dir,3)} at ${G.wind.spd}, landing ${A.join(' and ')}, departing ${F.dep.join(' and ')}.`);aiFresh();liveHello();
  ui(true);
 }
 function expRwy(f){const A=G.F.arr;let b=A[0],bd=1e9;for(const r of A){const e=ENDS[r],d=Math.hypot(f.x-(e.thr.x-e.ux*12),f.y-(e.thr.y-e.uy*12));if(d<bd){bd=d;b=r;}}return b;}   // the arrival runway whose final is nearer the fix
@@ -673,7 +678,7 @@ function spawnArrival(){
   const r=pick(opts),f=(G.reQ.length&&G.reQ[0].t<=G.t)?G.reQ.shift().f:genFlight();const a=mkAc('arr',f);putFinal(a,r,15);G.ac.push(a);
   pilot(a,`${APT.twr}, ${a.say}, ILS runway ${r}`,`${APT.twr}, ${sayCs(a)}, I L S runway ${sayRwy(r)}`,0,0,{k:'ils',v:{to:APT.twr,rwy:[r,sayRwy(r)]}});
  }else{
-  const fx=FIXES.filter(f=>G.t-(G.lastFix[f.n]??-999)>95);if(!fx.length)return false;spawnFix(pick(fx),43,false);
+  const fx=FIXES.filter(f=>G.t-(G.lastFix[f.n]??-999)>95);if(!fx.length)return false;spawnFix(LIVE.next?fx.slice().sort((p,q)=>angd(p.b,LIVE.next.f.brg)-angd(q.b,LIVE.next.f.brg))[0]:pick(fx),43,false);
  }
  return true;
 }
@@ -686,12 +691,85 @@ function spawnDep(r,quiet){
  return true;
 }
 
+/* ================= live traffic ================= */
+// Real aircraft around the airport (live_server.py: positions from adsb.fi, routes from the VRS standing data). Two things make an aircraft appear:
+// a real flight bound for this airport comes within range, or a real flight leaving from here is sitting on its stand with the transponder on.
+// From then on it is yours and no longer follows the real one. Lighter traffic settings take a fixed share of the real flights.
+const LIVE={on:false,ok:false,fail:0,polls:0,seen:new Map(),qA:[],qD:[],next:null,src:'',last:null,lastT:0,busy:false,count:{arr:0,dep:0},now:null,err:'',lost:false};
+try{LIVE.on=JSON.parse(localStorage.getItem('yyz-setup')||'{}').live===true;}catch(e){}
+const LIVE_SHARE={vlight:.2,light:.35,mod:.55,busy:.8,peak:1},angd=(a,b)=>Math.abs(((a-b)%360+540)%360-180),liveOn=()=>LIVE.on&&LIVE.ok;
+// radio names of airlines that are not in this airport's own list
+const XAL={};'ACA:Air Canada:air canada/canada|JZA:Jazz:jazz/jas/jass/jaz/chas/chaz/jess|ROU:Rouge:rouge/rooj/ruse/roosh/rush/rouse/rogue|WJA:WestJet:westjet/west/wesjet/bestjet|POE:Porter:porter/quarter/portor/border|FLE:Flair:flair/flare/fleur|TSC:Air Transat:transat/transit/air transat|DAL:Delta:delta/delter|EDV:Endeavor:endeavor/endeavour|AAL:American|RPA:Brickyard|UAL:United|BAW:Speedbird|DLH:Lufthansa|AFR:Air France:air france/france/airfrans|KLM:KLM:klm/k l m|UAE:Emirates|THY:Turkish|QTR:Qatari:qatari/qatar|ETD:Etihad|CPA:Cathay:cathay/kathy|KAL:Korean Air:korean|EVA:Eva:eva/ava|AIC:Air India:air india/india|ETH:Ethiopian|AMX:Aeromexico:aeromexico/aero mexico|CMP:Copa|AVA:Avianca|ICE:Iceair:iceair/icelandair|EIN:Shamrock|TAP:Air Portugal:air portugal/portugal|LOT:Lot:lot/pollot|FDX:FedEx:fedex/fed|SWG:Sunwing|CJT:Cargojet|WEN:Encore|MAL:Morningstar|PCO:Pascan|SWA:Southwest|JBU:JetBlue:jetblue/jet blue|NKS:Spirit Wings:spirit wings/spirit|FFT:Frontier Flight:frontier flight/frontier|ASA:Alaska|HAL:Hawaiian|SKW:SkyWest:skywest/sky west|ENY:Envoy|JIA:Blue Streak:blue streak/bluestreak|PDT:Piedmont|ASH:Air Shuttle:air shuttle|GJS:Lindbergh|UCA:Commutair|AWI:Wisconsin|SCX:Sun Country:sun country|AAY:Allegiant|UPS:UPS:ups/u p s|GTI:Giant|ABX:Abex|ATN:Air Transport:air transport|CKS:Connie|PAC:Polar|CLX:Cargolux|EJA:ExecJet:execjet/exec jet|LXJ:Flexjet|QXE:Horizon|MXY:Moxy|VXP:Avelo|VOI:Volaris|LAN:Lan Chile:lan chile|TAM:Tam|ARG:Argentina|BWA:Caribbean|AZU:Azul|VIR:Virgin|SHT:Shuttle|EZY:Easy|EJU:Alpine|EZS:Topswiss|RYR:Ryanair|EXS:Channex|TOM:Tomjet|LOG:Logan|EWG:Eurowings|CFG:Condor|TRA:Transavia|SWR:Swiss|AUA:Austrian|BEL:Beeline|IBE:Iberia|VLG:Vueling|AEA:Europa|ITY:Itarrow|SAS:Scandinavian|NOZ:Nordic|NSZ:Rednose|FIN:Finnair|EIC:Green Flight:green flight|CSA:CSA:csa/c s a|WZZ:Wizz Air:wizz air/wizz/whiz|WUK:Wizz Go:wizz go|AEE:Aegean|PGT:Sunturk|ELY:El Al:el al/elal|BTI:Air Baltic:air baltic/baltic|LGL:Luxair|BCS:Eurotrans|DHK:World Express:world express|SVA:Saudia|KAC:Kuwaiti|GFA:Gulf Air:gulf air|OMA:Oman Air:oman air/oman|RJA:Jordanian|MEA:Cedar Jet:cedar jet|MSR:Egyptair|RAM:Royalair Maroc:royalair maroc/royal air maroc/maroc|KQA:Kenya|SAA:Springbok|HDA:Dragon|SIA:Singapore|MAS:Malaysian|THA:Thai|HVN:Vietnam Airlines:vietnam airlines/vietnam|GIA:Indonesia|PAL:Philippine|JAL:Japan Air:japan air/japanair|ANA:All Nippon:all nippon|AAR:Asiana|CAL:Dynasty|CCA:Air China:air china|CES:China Eastern:china eastern|CSN:China Southern:china southern|CHH:Hainan|CXA:Xiamen Air:xiamen air/xiamen|IGO:IFly:ifly/i fly|QFA:Qantas|ANZ:New Zealand:new zealand|FJI:Fiji|PIA:Pakistan|ALK:Sri Lankan:sri lankan|JST:Jetstar|RZO:Air Azores:air azores/azores|TVS:Skytravel|NAX:Nor Shuttle:nor shuttle|IBS:Iberexpress|DAH:Air Algerie:air algerie|TAR:Tunair|UZB:Uzbek|AZG:Silk West:silk west|MPH:Martinair|BOX:German Cargo:german cargo|GEC:Lufthansa Cargo:lufthansa cargo|SQC:Singcargo|CAO:Air China Freight:air china freight|KZR:Astanaline|AHY:Azal|TUA:Turkmenistan'.split('|').forEach(s=>{const p=s.split(':');XAL[p[0]]={icao:p[0],say:p[1],w:0,lo:0,hi:0,alias:(p[2]||p[1].toLowerCase()).split('/'),routes:[]};});
+const liveAl=c=>AIRLINES.find(a=>a.icao===c)||XAL[c]||null;
+// real types the game has no numbers for fly like their nearest relative, but keep their own name on the strip
+const MAPT={B737:'B738',B739:'B738',B39M:'B38M',B37M:'B38M',B3XM:'B38M',A20N:'A320',A318:'A319',A19N:'A319',BCS1:'BCS3',B788:'B789',B78X:'B789',B772:'B77W',B77L:'B77W',B773:'B77W',B744:'B77W',B748:'B77W',A343:'A333',A346:'A359',A339:'A333',A338:'A332',A310:'A306',
+ B762:'B763',B764:'B763',B753:'B752',DC10:'MD11',E190:'E295',E195:'E295',E290:'E295',E170:'E75L',E75S:'E75L',E175:'E75L',CRJ2:'CRJ9',CRJ7:'CRJ9',CRJX:'CRJ9',DH8A:'DH8D',DH8B:'DH8D',DH8C:'DH8D',AT72:'DH8D',AT75:'DH8D',AT76:'DH8D',AT45:'DH8D',B712:'A319',MD88:'B738',MD90:'B738',B733:'B738',B734:'B738',B735:'B738',B736:'B738',E145:'CRJ9',E135:'CRJ9',E45X:'CRJ9',SU95:'E295',A124:'B77W',B74F:'B77W',B77F:'B77W',B75F:'B752',B76F:'B763'};
+function liveType(r){const t=r.ty;if(TYPES[t])return t;if(MAPT[t]){TYPES[t]=TYPES[MAPT[t]];return t;}return{A5:'B763',A4:'B752',A3:'A320',A2:'CRJ9',A1:'DH8D'}[r.cat]||'A320';}   // a type the feed has wrong or the game does not know: go by size
+const liveHash=s=>{let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h%100;};
+function liveFlight(r,m,al,kind,p,brg){
+ const type=liveType(r);if(!type)return null;const T=TYPES[type],other=(kind==='arr'?r.fi:r.ti)||'',quad=kind==='arr'?(brg<90?'NE':brg<180?'SE':brg<270?'SW':'NW'):(QUAD[other]||pick(['NE','NW','SE','SW']));
+ return{al,num:m[2],cs:r.cs,say:al.say+' '+m[2]+(T.w==='H'?' Heavy':T.w==='J'?' Super':''),type,wake:T.w,apt:/^[A-Z0-9]{3,4}$/.test(other)?other:'—',quad,brg,lp:kind==='dep'?p:null};}
+// Reads one snapshot. Counts what is out there; while a shift is running it also queues the flights that have just become yours.
+function liveScan(j){
+ const now=performance.now(),run=!!G&&!G.over,share=(LIVE_SHARE[OPT.traf]||1)*100,twr=ROLES[OPT.role].twr;let inb=0,out=0;
+ for(const r of j.ac){
+  const m=/^([A-Z]{3})(\d{1,4}[A-Z]{0,2})$/.exec(r.cs);if(!m||/^(GND|SERV|TWR)$/.test(r.ty)||r.cat[0]==='C')continue;
+  const al=liveAl(m[1]);if(!al)continue;
+  const p=ll(r.lat,r.lon),dist=Math.hypot(p.x,p.y),brg=norm360(Math.atan2(p.x,p.y)/D2R);
+  let s=LIVE.seen.get(r.h);if(!s){s={air:false,still:0,used:false};LIVE.seen.set(r.h,s);}
+  if(!r.g)s.air=true;
+  // bound for here: the route says so; with no route on record, low, descending and pointing at the field
+  const toHere=!r.g&&dist>4&&(r.rt===1?r.to===APT.id:r.rt===0&&dist<22&&r.alt<ELEV+7000&&r.vr<-200&&r.trk>=0&&angd(r.trk+VAR,brg+180)<40);
+  // leaving from here: on its stand with the transponder on; with no route on record, parked and then starting to move
+  // (an aircraft standing still elsewhere, at a de-icing pad or in a queue, has already pushed)
+  const onGnd=r.g&&dist<4&&!s.air,stand=onGnd&&GATES.some(g=>Math.hypot(g.x-p.x,g.y-p.y)<.11),fromHere=r.rt===1?stand&&r.from===APT.id&&r.gs<3:r.rt===0&&onGnd&&s.still>=2&&r.gs>=2&&r.gs<15;
+  if(stand&&r.gs<1.5)s.still++;
+  if(toHere)inb++;if(stand&&r.rt===1&&r.from===APT.id&&r.gs<3)out++;
+  const isArr=toHere&&r.vr<500&&(twr?dist<=22&&r.alt<ELEV+9000:dist<=56&&r.alt<20000);
+  if(!run||s.used||!(isArr||fromHere))continue;
+  s.used=true;if(liveHash(r.cs)>=share)continue;
+  const f=liveFlight(r,m,al,isArr?'arr':'dep',p,brg);if(!f)continue;
+  (isArr?LIVE.qA:LIVE.qD).push({f,t:now,ready:isArr||G.gnd?0:G.t+180});}   // without Ground the departure shows up at the runway, a taxi later
+ return{inb,out};}
+function liveSpawn(kind){
+ const now=performance.now(),q=kind==='arr'?LIVE.qA:LIVE.qD,ttl=kind==='dep'?1200000:G.d.twr?420000:720000;
+ for(let i=q.length-1;i>=0;i--)if(now-q[i].t>ttl||G.ac.some(a=>a.cs===q[i].f.cs))q.splice(i,1);   // the real one has long since landed or left
+ const it=q.find(x=>x.ready<=G.t);if(!it)return false;
+ LIVE.next=it;const ok=kind==='arr'?spawnArrival():spawnDep(),used=!LIVE.next;LIVE.next=null;
+ if(ok&&used){q.splice(q.indexOf(it),1);LIVE.count[kind]++;}
+ return ok&&used;}
+function liveStart(){
+ LIVE.seen.clear();LIVE.qA=[];LIVE.qD=[];LIVE.count={arr:0,dep:0};LIVE.lost=false;LIVE.next=null;if(!liveOn())return false;
+ G.nextArr=3;G.nextDep=6;if(LIVE.last&&performance.now()-LIVE.lastT<30000)liveScan(LIVE.last);setTimeout(livePoll,50);return true;}
+function liveHello(){
+ if(LIVE.on&&!LIVE.ok)logLine('sys','',`Live traffic is not available${LIVE.err?' ('+LIVE.err+')':''}. Simulated traffic for now.`);
+ else if(liveOn()){const c=LIVE.now||{inb:0,out:0},sh=Math.round((LIVE_SHARE[OPT.traf]||1)*100);
+  logLine('sys','',`Live traffic: ${c.inb} real flight${c.inb===1?'':'s'} inbound and ${c.out} getting ready to leave right now${sh<100?', and you get about '+sh+'% of them':''}.${c.inb+c.out<3?' It is a quiet time there, so expect gaps.':''} Data: ${LIVE.src}.`);}}
+function liveNote(){
+ const e=$('#liveN'),cr=$('#liveCr');if(!e)return;const c=LIVE.now;
+ e.textContent=!LIVE.on?'':LIVE.ok&&c?`${c.inb} inbound, ${c.out} getting ready now ·`:LIVE.err?`not available (${LIVE.err}), simulated traffic will be used`:'checking…';
+ cr.hidden=!(LIVE.on&&LIVE.ok);if(LIVE.src){cr.textContent='data: '+LIVE.src;cr.href=LIVE.src==='adsb.lol'?'https://www.adsb.lol/':'https://adsb.fi/';}
+ const g=$('#liveCrG');if(g)g.textContent=liveOn()?' · live traffic: '+LIVE.src:'';}
+function liveFail(msg){
+ LIVE.fail++;LIVE.err=msg;if(!LIVE.polls)LIVE.ok=false;
+ else if(LIVE.fail>=3&&LIVE.ok){LIVE.ok=false;LIVE.lost=true;if(G&&!G.over)logLine('sys','',`Live traffic feed lost (${msg}). Simulated traffic until it returns.`);}
+ liveNote();}
+function livePoll(){
+ if(!LIVE.on||LIVE.busy||!location.protocol.startsWith('http'))return;LIVE.busy=true;
+ fetch(`/live/traffic?lat=${ARP.lat}&lon=${ARP.lon}`).then(r=>r.ok?r.json():{error:'server',msg:'this server has no live feed'}).then(j=>{LIVE.busy=false;
+  if(!j||j.error||!Array.isArray(j.ac)){liveFail(j&&j.msg||'no data');return;}
+  LIVE.ok=true;LIVE.fail=0;LIVE.err='';LIVE.src=j.src;LIVE.polls++;LIVE.last=j;LIVE.lastT=performance.now();LIVE.now=liveScan(j);
+  if(LIVE.lost){LIVE.lost=false;if(G&&!G.over)logLine('sys','','Live traffic is back.');}
+  liveNote();}).catch(()=>{LIVE.busy=false;liveFail('the game server did not answer');});}
+setInterval(()=>{if(LIVE.on&&document.visibilityState==='visible'&&(G&&!G.over?!G.paused:true))livePoll();},10000);
+
 /* ================= simulation ================= */
 function step(dt){
  G.t+=dt;G.clock+=dt;callTick(dt/(G.speed||1));
  const ff=G.F.arr.length>1?1:1.5;
- G.nextArr-=dt;if(G.nextArr<=0)G.nextArr=spawnArrival()?G.d.arr*ff*rnd(.7,1.3):12;
- G.nextDep-=dt;if(G.nextDep<=0)G.nextDep=spawnDep()?G.d.dep*ff*rnd(.7,1.3):15;
+ if(liveOn()){G.nextArr-=dt;if(G.nextArr<=0)G.nextArr=liveSpawn('arr')?rnd(40,60):5;G.nextDep-=dt;if(G.nextDep<=0)G.nextDep=liveSpawn('dep')?rnd(30,50):5;}   // real flights, as they turn up
+ else{G.nextArr-=dt;if(G.nextArr<=0)G.nextArr=spawnArrival()?G.d.arr*ff*rnd(.7,1.3):12;
+ G.nextDep-=dt;if(G.nextDep<=0)G.nextDep=spawnDep()?G.d.dep*ff*rnd(.7,1.3):15;}
  for(const a of G.ac){upd(a,dt);stbyTick(a);}
  G.ac=G.ac.filter(a=>!a.gone);if(G.sel&&G.sel.gone)G.sel=null;
  G.sweepT+=dt;if(G.sweepT>=4){G.sweepT=0;G.ac.forEach(a=>sweep(a));}
@@ -1063,9 +1141,12 @@ function applies(a,cmds){
    case'ack':case'stby':return true;
    default:return air;}});
 }
+const NATOL={alpha:'a',juliet:'j',xray:'x'};NATO.forEach(w=>NATOL[w.toLowerCase()]=w[0].toLowerCase());
 function findAc(pre,cmds){
  const act=G.ac.filter(a=>!a.gone),hit=(a,w)=>a.al.alias.some(x=>w.includes(x));
  for(const t of pre){const a=act.find(a=>a.cs.toLowerCase()===t);if(a)return{a,sure:true};}
+ {const mx=[];let cur='';for(const t of pre.concat('')){const ch=isN(t)?t:NATOL[t];if(ch!==undefined)cur+=ch;else{if(/\d/.test(cur)&&/[a-z]/.test(cur))mx.push(cur);cur='';}}   // real callsigns can end in letters: "4 kilo tango" is 4KT
+  if(mx.length){const c=act.filter(a=>mx.includes(a.num.toLowerCase()));if(c.length===1)return{a:c[0],sure:true};}}
  const n=pre.filter(isN).join(''),words=pre.filter(t=>!isN(t)).join(' ');
  if(n){let c=act.filter(a=>a.num===n||String(+a.num)===String(+n));if(c.length>1)c=c.filter(a=>hit(a,words));if(c.length===1)return{a:c[0],sure:true};
   c=act.filter(a=>hit(a,words)&&(a.num.endsWith(n)||a.num.startsWith(n)||lev(a.num,n)<=1));if(c.length===1)return{a:c[0],sure:true};
@@ -1509,13 +1590,13 @@ function endShift(title){
 $('#bEnd').addEventListener('click',()=>{if(G&&!G.over)endShift();});
 
 /* ================= start screen ================= */
-const saveSetup=()=>{try{localStorage.setItem('yyz-setup',JSON.stringify({role:OPT.role,traf:OPT.traf,hard:OPT.hard,ai:AI.on}));}catch(e){}};
+const saveSetup=()=>{try{localStorage.setItem('yyz-setup',JSON.stringify({role:OPT.role,traf:OPT.traf,hard:OPT.hard,ai:AI.on,live:LIVE.on}));}catch(e){}};
 function picker(id,tbl,key){const dv=$(id);for(const k in tbl){const d=tbl[k],b=document.createElement('button');b.className='diff'+(k===OPT[key]?' on':'');b.dataset.k=k;b.innerHTML=`<b>${d.name}</b><span>${d.desc}</span>`;dv.appendChild(b);}
  dv.addEventListener('click',e=>{const b=e.target.closest('.diff');if(!b)return;OPT[key]=b.dataset.k;dv.querySelectorAll('.diff').forEach(x=>x.classList.toggle('on',x===b));saveSetup();});}
 {const dv=$('#apts');for(const[id,nm,desc]of APT_LIST){const b=document.createElement('button');b.className='diff'+(id===APT.id?' on':'');b.dataset.k=id;b.innerHTML=`<i>${id}</i><b>${nm}</b><span>${desc}</span>`;dv.appendChild(b);}
  dv.addEventListener('click',e=>{const b=e.target.closest('.diff');if(!b||b.dataset.k===APT.id)return;try{localStorage.setItem('atc-apt',b.dataset.k);}catch(e){}location.href=location.pathname;});
  document.title=APT.id+' — '+APT.name+' Tower';$('#start h1').innerHTML=`${APT.name}<small>${APT.id} · TOWER / ARRIVAL CONTROL</small>`;document.querySelectorAll('.mon')[1].dataset.label='SITUATION DISPLAY · '+APT.city.toUpperCase()+' TERMINAL';}
-picker('#roles',ROLES,'role');picker('#traf',TRAFFIC,'traf');$('#oHard').checked=OPT.hard;$('#oHard').addEventListener('change',e=>{OPT.hard=e.target.checked;saveSetup();});$('#oAI').checked=AI.on;aiNote();aiLiveNote();$('#aiKeyGo').addEventListener('click',()=>{const k=$('#aiKey').value.trim();$('#aiKey').value='';if(k)aiKeySend(k);});$('#aiKey').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#aiKeyGo').click();});$('#aiKeyRm').addEventListener('click',()=>aiKeySend(''));$('#oAI').addEventListener('change',e=>{AI.on=e.target.checked;saveSetup();});
+picker('#roles',ROLES,'role');picker('#traf',TRAFFIC,'traf');$('#oHard').checked=OPT.hard;$('#oHard').addEventListener('change',e=>{OPT.hard=e.target.checked;saveSetup();});$('#oLive').checked=LIVE.on;liveNote();livePoll();$('#oLive').addEventListener('change',e=>{LIVE.on=e.target.checked;LIVE.err='';saveSetup();liveNote();livePoll();});$('#oAI').checked=AI.on;aiNote();aiLiveNote();$('#aiKeyGo').addEventListener('click',()=>{const k=$('#aiKey').value.trim();$('#aiKey').value='';if(k)aiKeySend(k);});$('#aiKey').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#aiKeyGo').click();});$('#aiKeyRm').addEventListener('click',()=>aiKeySend(''));$('#oAI').addEventListener('change',e=>{AI.on=e.target.checked;saveSetup();});
 $('#oTilt').addEventListener('change',e=>setTilt(e.target.checked));
 $('#go').addEventListener('click',()=>{
  OPT.speed=+$('#oSpd').value;OPT.hard=$('#oHard').checked;setVoice($('#oVoice').checked);setTilt($('#oTilt').checked);audio();

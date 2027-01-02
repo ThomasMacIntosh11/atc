@@ -62,6 +62,29 @@ session has cost. The server writes at most one batch every 90 seconds and 20 pe
 numbers, key words present). `python3 tools/ailines.py write` asks a local Ollama model for
 more lines; the models tried so far write less believable radio than the lines that ship.
 
+## Live traffic (optional)
+
+Tick **Live traffic** on the start screen and the aircraft are the real flights around the
+airport at that moment, with their real callsigns, types, origins and destinations.
+
+- **Arrivals** appear when a real flight bound for the airport comes into range (on the ILS in
+  the Tower positions, near the corner fixes in the Arrival positions).
+- **Departures** appear when a real flight leaving from the airport is sitting on its stand with
+  the transponder on, which is when crews get ready to push. Without Ground it shows up at the
+  runway a taxi later.
+- From then on the aircraft is yours; it no longer follows the real one.
+- Lighter traffic settings take a fixed share of the real flights: about 20% on Very light,
+  35% Light, 55% Moderate, 80% Busy and all of them on Very busy.
+- A quiet airport stays quiet (Heathrow at 3 am has next to nothing). If the feed cannot be
+  reached the game says so and uses simulated traffic.
+
+It needs internet but no account or key. The game's own server (`live_server.py`) asks for the
+aircraft within 60 NM of the airport about every 10 seconds and looks each callsign's route up
+once, keeping it in `live-routes.json`. Positions come from [adsb.fi](https://adsb.fi/)'s open
+data API, which is for personal, non-commercial use and must be credited (the game does, on the
+start screen and on the surface display); adsb.lol is the fallback. Routes come from the VRS
+standing data published by adsb.lol (ODbL).
+
 ## Adding an airport
 
 Toronto is built into `index.html`. Every other airport is one file in `airports/`, made by `tools/mkairport.py` from an OpenStreetMap export (the query is at the top of the script). Add the airport's names, frequencies, runway layouts, arrival fixes and airlines to `META` in that script, run it, and add the airport to `APT_LIST` in `index.html`.
@@ -73,6 +96,8 @@ python3 tools/mkairport.py KJFK path/to/osm.json airports/KJFK.js
 ## Credits
 
 Airport surface data © OpenStreetMap contributors (ODbL). Runway data from OurAirports.
+Live traffic: aircraft positions from [adsb.fi](https://adsb.fi/) open data (personal, non-commercial use),
+with adsb.lol (ODbL) as the fallback; routes from the VRS standing data published by adsb.lol (ODbL).
 
 Real recordings were not used: LiveATC's terms forbid downloading and reusing its audio, and no open
 dataset covers Pearson. Kokoro is Apache-2.0; kokoro-onnx is MIT.
