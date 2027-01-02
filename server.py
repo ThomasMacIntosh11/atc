@@ -8,6 +8,7 @@ down; it does not see any other key and needs no special permission.
 """
 import ctypes
 import http.server
+import importlib.util
 import json
 import os
 import re
@@ -17,10 +18,12 @@ import tempfile
 import threading
 import time
 
-import ai_server  # optional: fresh pilot wording from Claude
-
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8720
 ROOT = os.path.dirname(os.path.abspath(__file__))
+# optional: fresh pilot wording from Claude. Loaded by its path, so it is found however the server is started.
+_spec = importlib.util.spec_from_file_location('ai_server', os.path.join(ROOT, 'ai_server.py'))
+ai_server = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ai_server)
 FN_MASK = 0x800000  # kCGEventFlagMaskSecondaryFn
 
 try:
