@@ -42,7 +42,10 @@ def get_key():
     k = os.environ.get('ANTHROPIC_API_KEY', '').strip()
     if k:
         return k
-    if st['key'] is None:       # ask the Keychain once per run, then remember
+    # remember a key once found; while there is none, look again every few seconds, so a key saved
+    # in the other version of the game (same Keychain entry) is picked up without a restart
+    if st['key'] is None or not st['key'] and time.time() - st.get('kt', 0) > 5:
+        st['kt'] = time.time()
         try:
             r = subprocess.run(['security', 'find-generic-password', '-a', ACCOUNT, '-s', SERVICE, '-w'], capture_output=True, timeout=10)
             st['key'] = r.stdout.decode('utf-8', 'replace').strip() if r.returncode == 0 else ''
