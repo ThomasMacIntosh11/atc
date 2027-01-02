@@ -168,6 +168,7 @@ body.tx #pttBtn{background:linear-gradient(#3a1d1b,#261312);color:#fff}
   <label><input type="checkbox" id="oTilt" checked> Desk view (angled screens)</label>
   <label><input type="checkbox" id="oLight"> Light mode</label>
   <label title="Wake-turbulence spacing behind heavies, the odd emergency and pilot go-around, and any runway layout"><input type="checkbox" id="oHard"> Surprises (emergencies, go-arounds, wake spacing)</label>
+  <label title="Pilots choose from many AI-written ways to say each call and readback, so no two aircraft sound the same. Off: the standard script."><input type="checkbox" id="oAI"> AI-written pilot wording <span id="aiN" style="opacity:.6"></span></label>
  </div>
  <div class="mic"><i id="chkLamp"></i><span id="chkTxt" style="flex:1">Mic check: hold <kbd>fn</kbd> and say “<span id="micEx">Air Canada 720</span>, cleared to land”. The lamp should light.</span></div>
  <button id="go">START SHIFT</button>
@@ -359,7 +360,7 @@ function exitFor(a,e){const g=rwGeo(e,a.x,a.y),RD=rdist(e.phys);let best=null;fo
 function landed(a){G.st.land++;let pts=100,msg=`${a.cs} landed runway ${a.rwy}`;if(a.em){const m=(G.t-a.emT)/60;if(m<12){pts+=200;msg+=` — emergency handled in ${m.toFixed(0)} min`;}}score(pts,msg);
  if(a.exit&&!a.exit.none){const e=ENDS[a.rwy],g=rwGeo(e,a.x,a.y),s=Math.sign(g.lat)||1;a.off={x:e.uy*s,y:-e.ux*s};a.phase='clear';a.timer=0;a.ias=a.gs=0;if(G.gnd){if(!a.gate)a.gate=freeGate(a);if(!a.gate){a.gone=true;return;}}else if(a.gnd)toGround(a,false);}else a.gone=true;}
 function toGround(a,auto){a.phase='away';a.owned=false;a.timer=16;a.ias=a.gs=15;if(G.sel===a)G.sel=null;
- if(auto)pilot(a,`${a.say}, switching to Ground ${FQ.gnd}`,`${sayCs(a)}, switching to ground`);else score(15,`${a.cs} handed to Ground`);}
+ if(auto)pilot(a,`${a.say}, switching to Ground ${FQ.gnd}`,`${sayCs(a)}, switching to ground`,0,0,{k:'swg',v:{fq:[FQ.gnd,sayFq(FQ.gnd)]}});else score(15,`${a.cs} handed to Ground`);}
 
 const activeEnd=r=>G.F.arr.includes(r)||G.F.dep.includes(r);
 /* ================= ground control: routing on the real taxiway network ================= */
@@ -513,13 +514,13 @@ function doPush(a){
  if(a.kind!=='dep'||!(a.phase==='gate'||a.pushOnly))return{d:'unable',s:'unable'};
  if(a.pushOnly)return{d:'pushing back',s:'pushing back'};if(a.pushed)return{d:'push is complete, request taxi',s:'push is complete, request taxi'};
  const nd=GN[a.gate.n];a.path=[{x:nd.x,y:nd.y,n:a.gate.n}];a.pi=0;a.stops=[];a.via=[];a.hs=null;a.hsT=0;a.stopCmd=false;a.onRwy=null;a.blockT=0;a.blockBy=null;
- a.phase='taxi';a.push=true;a.pushOnly=true;a.pushEnd=G.t+35;a.preTaxi=null;return{d:'pushback approved',s:'pushback approved'};
+ a.phase='taxi';a.push=true;a.pushOnly=true;a.pushEnd=G.t+35;a.preTaxi=null;return{d:'pushback approved',s:'pushback approved',k:'r_push'};
 }
 function doCross(a,c){
  if(a.phase!=='taxi'||!a.stops)return{d:'unable',s:'unable'};
  const pend=a.stops.filter(s=>!s.ok&&s.e1+1>=a.pi),s=c.rwy?pend.find(s=>s.ph===ENDS[c.rwy].phys):pend[0];
  if(!s)return c.rwy?{d:`negative, runway ${c.rwy} is not on our route`,s:`negative, runway ${sayRwy(c.rwy)} is not on our route`}:{d:'no runway to cross',s:'no runway to cross'};
- s.ok=true;const n=physName(s.ph);return{d:`crossing runway ${n}`,s:`crossing runway ${sayRwy(n)}`};
+ s.ok=true;const n=physName(s.ph);return{d:`crossing runway ${n}`,s:`crossing runway ${sayRwy(n)}`,k:'r_cross',v:{rwy:[n,sayRwy(n)]}};
 }
 const GNDPH=new Set(['taxi','hold','clear','away']);
 function enterRwy(a,s){
@@ -564,7 +565,7 @@ function taxi(a,dt){
  if(on&&a.onRwy!==on.ph)enterRwy(a,on);a.onRwy=on?on.ph:null;
  if(on)for(const b of G.ac)if(b!==a&&!b.gone&&['roll','rollout','stop'].includes(b.phase)&&Math.hypot(b.x-a.x,b.y-a.y)<.028){crash(a,b,'RUNWAY COLLISION');return;}
  if(a.stopCmd){a.gs=a.ias=0;a.blockBy=null;return;}
- if(a.hs){if(!a.hs.ok){a.gs=a.ias=0;a.hsT+=dt;if(a.hsT>1.5&&!a.hs.asked&&!stbyQuiet(a)){a.hs.asked=true;const n=physName(a.hs.ph);pilot(a,`${a.say}, holding short runway ${n}, request crossing`,`${sayCs(a)}, holding short runway ${sayRwy(n)}, request crossing`);}return;}
+ if(a.hs){if(!a.hs.ok){a.gs=a.ias=0;a.hsT+=dt;if(a.hsT>1.5&&!a.hs.asked&&!stbyQuiet(a)){a.hs.asked=true;const n=physName(a.hs.ph);pilot(a,`${a.say}, holding short runway ${n}, request crossing`,`${sayCs(a)}, holding short runway ${sayRwy(n)}, request crossing`,0,0,{k:'cross',v:{rwy:[n,sayRwy(n)]}});}return;}
   const q=p[Math.min(a.hs.e1+1,p.length-1)],nb=G.ac.find(b=>b!==a&&!b.gone&&GNDPH.has(b.phase)&&!(a.ghostW===b&&G.t<a.ghost)&&Math.hypot(b.x-q.x,b.y-q.y)<.075);a.noRoom=!!nb;
   if(nb){a.gs=a.ias=0;if(a.blockBy!==nb){a.blockBy=nb;a.blockT=0;}a.blockT+=dt;faceOff(a,nb);return;}a.hs=null;}
  if(a.pi>=p.length){a.blockBy=null;arrive(a);return;}
@@ -589,18 +590,18 @@ function arrive(a){
  a.gs=a.ias=0;a.onRwy=null;
  if(a.pushOnly){if(G.t<a.pushEnd)return;a.pushOnly=false;a.push=false;a.pushed=true;a.left=true;a.wait=0;
   if(a.preTaxi){const p=a.preTaxi;a.preTaxi=null;a.rwy=p.r;taxiPlan(a,p.rt);a.partial=p.part||null;return;}
-  a.phase='gate';a.path=null;a.stops=null;pilot(a,`Ground, ${a.say}, push complete, request taxi`,`Ground, ${sayCs(a)}, push complete, request taxi`);return;}
+  a.phase='gate';a.path=null;a.stops=null;pilot(a,`Ground, ${a.say}, push complete, request taxi`,`Ground, ${sayCs(a)}, push complete, request taxi`,0,0,{k:'pushdone',v:{to:'Ground'}});return;}
  if(a.partial){if(!a.partial.called){a.partial.called=1;pilot(a,`${a.say}, ${a.partial.d.replace(/^hold/,'holding')}`,`${sayCs(a)}, ${a.partial.s.replace(/^hold/,'holding')}`);}return;}
  if(a.kind==='dep'){const f=holdPath(a.rwy).foot;a.phase='hold';a.t0=G.t;a.wait=0;a.path=null;a.stops=null;a.hdg=norm360(Math.atan2(f.x-a.x,f.y-a.y)/D2R);
   if(a.luPend){const p=a.luPend;a.luPend=null;if(holdQ(a.rwy)[0]===a){a.phase='enter';a.timer=22;a.ex=a.x;a.ey=a.y;if(p.to)a.clrTO=true;return;}}
-  pilot(a,`${a.say}, holding short runway ${a.rwy}, ready for departure`,`${sayCs(a)}, holding short runway ${sayRwy(a.rwy)}, ready`);}
+  pilot(a,`${a.say}, holding short runway ${a.rwy}, ready for departure`,`${sayCs(a)}, holding short runway ${sayRwy(a.rwy)}, ready`,0,0,{k:'ready',v:{to:'Tower',rwy:[a.rwy,sayRwy(a.rwy)]}});}
  else{a.gone=true;G.st.gate++;score(30,`${a.cs} on the gate ${a.gate.ref}`);}
 }
 function spawnGate(){
  if(G.ac.filter(a=>a.kind==='dep'&&['gate','taxi','hold'].includes(a.phase)).length>=7)return false;const F=G.F,f=genFlight(),r=F.dep.length>1&&f.quad[0]==='N'?F.dep[1]:F.dep[0],g=freeGate(f,r);if(!g)return false;
  const a=mkAc('dep',f),nd=GN[g.n];
  a.rwy=r;a.phase='gate';a.gate=g;a.x=g.x;a.y=g.y;a.hdg=norm360(Math.atan2(g.x-nd.x,g.y-nd.y)/D2R);a.alt=ELEV;G.ac.push(a);
- pilot(a,`Ground, ${a.say}, gate ${g.ref} with ${NATO[G.atis]}, request push`,`Ground, ${sayCs(a)}, gate ${sayRef(g.ref)}, request push`);return true;
+ pilot(a,`Ground, ${a.say}, gate ${g.ref} with ${NATO[G.atis]}, request push`,`Ground, ${sayCs(a)}, gate ${sayRef(g.ref)}, request push`,0,0,{k:'push',v:{to:'Ground',gate:[g.ref,sayRef(g.ref)],atis:NATO[G.atis]}});return true;
 }
 function gndTag(a){
  switch(a.phase){
@@ -659,7 +660,7 @@ function spawnFix(f,dist,quiet){
  G.ac.push(a);sweep(a,true);
  if(!quiet){
   if(a.em)pilot(a,`PAN PAN, PAN PAN, ${APT.app}, ${a.say}, ${a.em}, request priority, level ${dispAlt(a.alt)}`,`pan pan, pan pan, ${APT.app}, ${sayCs(a)}, ${a.em}, request priority`,true);
-  else pilot(a,`${APT.app}, ${a.say}, level ${dispAlt(a.alt)} over ${f.n}, information ${NATO[G.atis]}`,`${APT.app}, ${sayCs(a)}, level ${sayAlt(a.alt)}, information ${NATO[G.atis]}`);
+  else pilot(a,`${APT.app}, ${a.say}, level ${dispAlt(a.alt)} over ${f.n}, information ${NATO[G.atis]}`,`${APT.app}, ${sayCs(a)}, level ${sayAlt(a.alt)}, information ${NATO[G.atis]}`,0,0,{k:'checkin',v:{to:APT.app,alt:[dispAlt(a.alt),sayAlt(a.alt)],atis:NATO[G.atis]}});
  }
  return a;
 }
@@ -668,7 +669,7 @@ function spawnArrival(){
  if(d.twr){
   const opts=F.arr.filter(r=>!G.ac.some(a=>a.kind==='arr'&&a.rwy===r&&a.phase==='air'&&locGeo(a,ENDS[r]).dist>9));if(!opts.length)return false;
   const r=pick(opts),f=(G.reQ.length&&G.reQ[0].t<=G.t)?G.reQ.shift().f:genFlight();const a=mkAc('arr',f);putFinal(a,r,15);G.ac.push(a);
-  pilot(a,`${APT.twr}, ${a.say}, ILS runway ${r}`,`${APT.twr}, ${sayCs(a)}, I L S runway ${sayRwy(r)}`);
+  pilot(a,`${APT.twr}, ${a.say}, ILS runway ${r}`,`${APT.twr}, ${sayCs(a)}, I L S runway ${sayRwy(r)}`,0,0,{k:'ils',v:{to:APT.twr,rwy:[r,sayRwy(r)]}});
  }else{
   const fx=FIXES.filter(f=>G.t-(G.lastFix[f.n]??-999)>95);if(!fx.length)return false;spawnFix(pick(fx),43,false);
  }
@@ -679,7 +680,7 @@ function spawnDep(r,quiet){
  const F=G.F;if(G.ac.filter(a=>a.phase==='hold').length>=6)return false;
  let f=genFlight();if(!r){const n=f.quad[0]==='N';r=F.dep.length>1&&n?F.dep[1]:F.dep[0];if(holdQ(r).length>=3)r=F.dep.find(x=>holdQ(x).length<3)||r;}
  const a=mkAc('dep',f);a.rwy=r;a.phase='hold';const hq=holdQ(r).length,p=holdPt(r,hq),pn=hq?holdPt(r,hq-1):holdPath(r).foot;a.x=p.x;a.y=p.y;a.hdg=norm360(Math.atan2(pn.x-p.x,pn.y-p.y)/D2R);a.alt=ELEV;G.ac.push(a);
- if(!quiet)pilot(a,`Tower, ${a.say}, holding short runway ${r}, ready for departure`,`Tower, ${sayCs(a)}, holding short runway ${sayRwy(r)}, ready`);
+ if(!quiet)pilot(a,`Tower, ${a.say}, holding short runway ${r}, ready for departure`,`Tower, ${sayCs(a)}, holding short runway ${sayRwy(r)}, ready`,0,0,{k:'ready',v:{to:'Tower',rwy:[r,sayRwy(r)]}});
  return true;
 }
 
@@ -699,7 +700,7 @@ function upd(a,dt){
  switch(a.phase){
   case'hold':{const q=holdQ(a.rwy).indexOf(a),p=holdPt(a.rwy,q),dx=p.x-a.x,dy=p.y-a.y,l=Math.hypot(dx,dy),st=12/3600*dt;a.wait+=dt;
    if(l>st){a.x+=dx/l*st;a.y+=dy/l*st;a.hdg=norm360(Math.atan2(dx,dy)/D2R);}else{a.x=p.x;a.y=p.y;const n=q>0?holdPt(a.rwy,q-1):holdPath(a.rwy).foot;a.hdg=norm360(Math.atan2(n.x-p.x,n.y-p.y)/D2R);}
-   if(a.wait>300&&!a.called.late&&!stbyQuiet(a)){a.called.late=1;score(-25,`${a.cs} delayed over 5 minutes`);pilot(a,`Tower, ${a.say}, still holding short runway ${a.rwy}`,`Tower, ${sayCs(a)}, still holding short ${sayRwy(a.rwy)}`);}
+   if(a.wait>300&&!a.called.late&&!stbyQuiet(a)){a.called.late=1;score(-25,`${a.cs} delayed over 5 minutes`);pilot(a,`Tower, ${a.say}, still holding short runway ${a.rwy}`,`Tower, ${sayCs(a)}, still holding short ${sayRwy(a.rwy)}`,0,0,{k:'late',v:{to:'Tower',rwy:[a.rwy,sayRwy(a.rwy)]}});}
    return;}
   case'enter':{a.timer-=dt;const hp=holdPath(a.rwy),k=clamp(1-a.timer/22,0,1),P=[{x:a.ex,y:a.ey}].concat(hp.entry);let tx=a.x,ty=a.y,T=0;
    for(let i=1;i<P.length;i++)T+=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);
@@ -717,12 +718,12 @@ function upd(a,dt){
     if(X.pi>=P.length)landed(a);}
    else{a.timer-=dt;if(a.timer<=0)landed(a);}return;}
   case'clear':a.timer+=dt;
-   if(G.gnd){if(a.timer>2&&!a.called.gnd){a.called.gnd=1;const x=nodeRef(a.exit.n);pilot(a,`Ground, ${a.say}, clear of runway ${a.rwy}${x?' on '+x:''}, ${a.exitHold?'holding position, gate '+a.gate.ref:'request taxi to gate '+a.gate.ref}`,`Ground, ${sayCs(a)}, clear of runway ${sayRwy(a.rwy)}${x?' on '+sayRef(x):''}, ${a.exitHold?'holding position':'request taxi to gate '+sayRef(a.gate.ref)}`);}
+   if(G.gnd){if(a.timer>2&&!a.called.gnd){a.called.gnd=1;const x=nodeRef(a.exit.n);pilot(a,`Ground, ${a.say}, clear of runway ${a.rwy}${x?' on '+x:''}, ${a.exitHold?'holding position, gate '+a.gate.ref:'request taxi to gate '+a.gate.ref}`,`Ground, ${sayCs(a)}, clear of runway ${sayRwy(a.rwy)}${x?' on '+sayRef(x):''}, ${a.exitHold?'holding position':'request taxi to gate '+sayRef(a.gate.ref)}`,0,0,a.exitHold?null:{k:x?'clearon':'clear',v:{to:'Ground',rwy:[a.rwy,sayRwy(a.rwy)],twy:x?[x,sayRef(x)]:null,gate:[a.gate.ref,sayRef(a.gate.ref)]}});}
     if(a.timer>(a.exitHold?180:75)&&!a.called.gw){a.called.gw=1;score(-15,`${a.cs} waiting ${a.exitHold?'three minutes':'over a minute'} for taxi`);}return;}
-   if(a.timer>35&&!a.called.gnd){a.called.gnd=1;pilot(a,`Tower, ${a.say}, clear of runway ${a.rwy}, request Ground`,`Tower, ${sayCs(a)}, clear of ${sayRwy(a.rwy)}, request ground`);}
+   if(a.timer>35&&!a.called.gnd){a.called.gnd=1;pilot(a,`Tower, ${a.say}, clear of runway ${a.rwy}, request Ground`,`Tower, ${sayCs(a)}, clear of ${sayRwy(a.rwy)}, request ground`,0,0,{k:'clearg',v:{to:'Tower',rwy:[a.rwy,sayRwy(a.rwy)]}});}
    if(a.timer>75)toGround(a,true);return;
   case'taxi':taxi(a,dt);return;
-  case'gate':{a.wait+=dt;const w=a.pushed?'taxi':'push',k=a.pushed?'tw':'gw';if(a.wait>(a.pushed?120:150)&&!a.called[k]&&!stbyQuiet(a)){a.called[k]=1;score(-15,`${a.cs} waiting over 2 minutes for ${w}`);pilot(a,`Ground, ${a.say}, still waiting for ${w}`,`Ground, ${sayCs(a)}, still waiting for ${w}`);}return;}
+  case'gate':{a.wait+=dt;const w=a.pushed?'taxi':'push',k=a.pushed?'tw':'gw';if(a.wait>(a.pushed?120:150)&&!a.called[k]&&!stbyQuiet(a)){a.called[k]=1;score(-15,`${a.cs} waiting over 2 minutes for ${w}`);pilot(a,`Ground, ${a.say}, still waiting for ${w}`,`Ground, ${sayCs(a)}, still waiting for ${w}`,0,0,{k:a.pushed?'waittaxi':'waitpush',v:{to:'Ground'}});}return;}
   case'away':a.timer-=dt;a.x+=a.off.x*15/3600*dt;a.y+=a.off.y*15/3600*dt;if(a.timer<=0)a.gone=true;return;
   case'air':fly(a,dt,T);
  }
@@ -731,7 +732,7 @@ function fly(a,dt,T){
  let tSpd,want=a.tAlt,desc=1800;
  if(a.kind==='dep'){
   const agl=a.alt-ELEV;tSpd=a.aSpd??(agl<1500?T.vapp+25:agl<3000?210:a.alt>10000?290:250);
-  if(!a.handed){if(agl>=3000&&!a.called.dep){a.called.dep=1;pilot(a,`Tower, ${a.say}, through ${dispAlt(Math.round(a.alt/100)*100)}, request Departure`,`Tower, ${sayCs(a)}, through ${sayAlt(Math.round(a.alt/100)*100)}, request departure`);}
+  if(!a.handed){if(agl>=3000&&!a.called.dep){a.called.dep=1;pilot(a,`Tower, ${a.say}, through ${dispAlt(Math.round(a.alt/100)*100)}, request Departure`,`Tower, ${sayCs(a)}, through ${sayAlt(Math.round(a.alt/100)*100)}, request departure`,0,0,{k:'dep',v:{to:'Tower',alt:[dispAlt(Math.round(a.alt/100)*100),sayAlt(Math.round(a.alt/100)*100)]}});}
    if(Math.hypot(a.x,a.y)>13)handoff(a,true);}
  }else{
   tSpd=a.aSpd??250;
@@ -742,7 +743,7 @@ function fly(a,dt,T){
    if(!a.onGS&&a.alt>=ga-40)a.onGS=true;
    if(a.onGS){want=ga;desc=1700;}
    tSpd=g.dist<=5?T.vapp:Math.min(tSpd,g.dist>10?210:180);
-   if(g.dist<(stbyOn(a)?2.6:4.2)&&!a.clrLand&&!a.called.fin){a.called.fin=1;pilot(a,`Tower, ${a.say}, ${Math.round(g.dist)} mile final runway ${a.app}`,`Tower, ${sayCs(a)}, ${Math.round(g.dist)} mile final, runway ${sayRwy(a.app)}`,true);}
+   if(g.dist<(stbyOn(a)?2.6:4.2)&&!a.clrLand&&!a.called.fin){a.called.fin=1;pilot(a,`Tower, ${a.say}, ${Math.round(g.dist)} mile final runway ${a.app}`,`Tower, ${sayCs(a)}, ${Math.round(g.dist)} mile final, runway ${sayRwy(a.app)}`,true,0,{k:'final',v:{to:'Tower',n:String(Math.round(g.dist)),rwy:[a.app,sayRwy(a.app)]}});}
    if(g.dist<3&&g.dist>1&&a.alt>ga+400)return goAround(a,'unstable, too high');
    if(g.dist<1.2&&!a.called.rga&&G.d.rga){a.called.rga=1;if(Math.random()<G.d.rga)return goAround(a,pick(['unstable approach','windshear']));}
    if(g.dist<0.55){if(!a.clrLand)return goAround(a,'no landing clearance');if(rwyOcc(a.app,a))return goAround(a,'traffic on the runway');}
@@ -778,7 +779,7 @@ function goAround(a,why,cmd){
 function handoff(a,auto){
  a.handed=true;a.owned=false;a.bound=null;a.tAlt=17000;a.tHdg=EXIT[a.quad]||ENDS[a.rwy].hdg;a.turn=0;a.aSpd=null;G.st.dep++;if(G.sel===a)G.sel=null;
  score(auto?25:50,`${a.cs} departed to ${a.apt}`+(auto?' — late handoff, pilot switched on their own':''));
- if(auto)pilot(a,`${a.say}, switching to Departure ${FQ.dep}`,`${sayCs(a)}, switching to departure`);
+ if(auto)pilot(a,`${a.say}, switching to Departure ${FQ.dep}`,`${sayCs(a)}, switching to departure`,0,0,{k:'swd',v:{fq:[FQ.dep,sayFq(FQ.dep)]}});
 }
 function checkSep(dt){
  const L=G.ac.filter(a=>a.phase==='air'&&a.owned&&a.alt>ELEV+300),now=new Set();G.ac.forEach(a=>a.ca=false);
@@ -815,28 +816,59 @@ const CALLRE=new RegExp('^('+APT.twr+'|'+APT.app+'|Ground|Tower), ');
 // The human touch: now and then a pilot hesitates, stumbles over the callsign, says something twice, greets you or adds a remark.
 // Some pilots do it more than others (fixed per aircraft). Emergencies and go-arounds are always said straight.
 const HM={on:true,rate:.24,miss:.03},chatty=a=>.4+((a.voice*37)%100)/83,pk=l=>l[Math.floor(Math.random()*l.length)];
-function human(a,d,s,rb){
+// AI-written wording. ai-lines.json holds many ways to say each standard call and readback, written by an AI model and checked by tools/ailines.py.
+// They are templates: the game fills in the callsign, runway, gate and so on, so the wording varies but the facts cannot. A line is picked on the
+// spot, so nothing waits for a model. About a third of the time the pilot still uses the textbook wording; terse pilots pick the shorter lines.
+const AI={on:true,L:null,n:0,last:new Map()};
+try{AI.on=JSON.parse(localStorage.getItem('yyz-setup')||'{}').ai!==false;}catch(e){}
+const aiNote=()=>{const e=$('#aiN');if(e)e.textContent=AI.n?`${AI.n} lines loaded`:'lines not found, using the standard script';};
+fetch('ai-lines.json').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.lines){AI.L=j.lines;AI.n=Object.values(j.lines).reduce((n,l)=>n+l.length,0);}aiNote();}).catch(aiNote);
+const rmk=(k,def)=>pk(AI.on&&AI.L&&AI.L[k]&&AI.L[k].length?AI.L[k]:def);
+function aiPick(a,k,v,std){
+ const L=AI.on&&AI.L&&AI.L[k];if(!L||!L.length||Math.random()<(std==null?.3:std))return null;
+ let ok=L.filter(t=>(t.match(/\{[a-z]+\}/g)||[]).every(n=>n==='{cs}'||(v&&v[n.slice(1,-1)]!=null&&v[n.slice(1,-1)]!=='')));if(!ok.length)return null;
+ if(chatty(a)<.75&&ok.length>3)ok=ok.slice().sort((x,y)=>x.length-y.length).slice(0,Math.ceil(ok.length/2));
+ const lk=a.id+'|'+k,last=AI.last.get(lk);if(ok.length>1)ok=ok.filter(t=>t!==last);const t=pk(ok);AI.last.set(lk,t);return t;}
+function aiFill(t,a,v){
+ const g=(n,i)=>{if(n==='cs')return i?sayCs(a):a.say;const x=v&&v[n];return x==null?'':Array.isArray(x)?String(x[i]):String(x);};
+ const f=i=>t.replace(/\{([a-z]+)\}/g,(_,n)=>g(n,i)).replace(/\s+,/g,',').replace(/,(\s*,)+/g,',').replace(/\s{2,}/g,' ').replace(/^[,\s]+|[,\s]+$/g,'');
+ return{d:f(0),s:f(1).replace(/\bILS\b/g,'I L S')};}
+// word(): the line as this pilot says it. m says what the line is: {k,v} for a call, {parts:[{d,s,k,v}]} for a readback.
+function word(a,d,s,rb,m){
+ let key=m&&m.k||null;
+ if(AI.on&&AI.L&&m){
+  if(rb&&m.parts&&m.parts.length){const D=[],Q=[];let all=true;
+   for(const p of m.parts){const t=p.k&&aiPick(a,p.k,p.v);if(!p.k)all=false;if(t){const f=aiFill(t,a,p.v);D.push(f.d);Q.push(f.s);}else{D.push(p.d);Q.push(p.s);}}
+   let fr=all&&aiPick(a,'frame',{rb:1},.55);if(fr&&/^\d/.test(D[0])&&!/^\{(rb|cs)\}/.test(fr))fr=null;   // not "and 23, cleared to land"
+   const f=aiFill(fr||'{rb}, {cs}',a,{rb:[D.join(', '),Q.join(', ')]});d=cap(f.d);s=f.s;key=m.parts[m.parts.length-1].k||null;}
+  else if(m.k){const t=aiPick(a,m.k,m.v);if(t){const f=aiFill(t,a,m.v);d=cap(f.d);s=f.s;}}}
+ return human(a,d,s,rb,key);}
+function human(a,d,s,rb,key){
  if(!HM.on||!G||/PAN PAN|mayday|going around|emergency/i.test(d)||Math.random()>HM.rate*chatty(a))return{d,s};
  const low=x=>x.charAt(0).toLowerCase()+x.slice(1),r=Math.random(),hr=((Math.floor(G.clock/3600)-5)%24+24)%24,greet=hr<12?'good morning':hr<18?'good afternoon':'good evening';
- const cs=a.say,scs=sayCs(a),name=cs.replace(/\s*\d.*$/,''),tail=t=>({d:d+', '+t,s:s+', '+t}),bye=()=>pk(['good day','see ya','have a good one','so long','thanks for the help',hr>=18?'good night':'cheers']);
+ const cs=a.say,scs=sayCs(a),name=cs.replace(/\s*\d.*$/,''),tail=t=>({d:d+', '+t,s:s+', '+t}),bye=()=>rmk('m_bye',['good day','see ya','have a good one','so long','thanks for the help',hr>=18?'good night':'cheers']),said=/good day|so long|see ya|have a good|cheers|take care|thanks/i.test(d);
  const stumble=()=>{if(!name||!d.includes(cs)||!s.includes(scs))return null;const num=(cs.match(/\d+/)||[''])[0];
   if(num.length>=3&&num[num.length-1]!==num[num.length-2]&&Math.random()<.5){const bad=num.slice(0,-2)+num[num.length-1]+num[num.length-2];return{d:d.replace(cs,`${name} ${bad}, correction, ${cs}`),s:s.replace(scs,`${name} ${bad.split('').join(' ')}, correction, ${scs}`)};}
   return{d:d.replace(cs,`${name}— uh, ${cs}`),s:s.replace(scs,`${name}, uh, ${scs}`)};};
  if(rb){   // reading back your instruction
   if(/^(say again|unable|negative|stand by)/i.test(d))return r<.5?{d:'Uh, '+low(d),s:'Uh, '+s}:{d,s};
-  if(r<.22){const f=pk(['Uh','Okay','Alright','Roger','Uh, okay','Okay, uh']);return{d:f+', '+low(d),s:f+', '+s};}
+  if(r<.22&&!/^(uh|okay|alright|roger|and|wilco)\b/i.test(d)){const f=pk(['Uh','Okay','Alright','Roger','Uh, okay','Okay, uh']);return{d:f+', '+low(d),s:f+', '+s};}
   if(r<.38){const n=Math.random()<.5?1:2,w=d.split(' '),v=s.split(' ');const cl=x=>x.replace(/[,.]+$/,'');if(w.length>n+2&&v.length>n)return{d:cl(w.slice(0,n).join(' '))+'— '+low(d),s:cl(v.slice(0,n).join(' '))+', '+s};}
   if(r<.50){const x=stumble();if(x)return x;}
   if(r<.58){const P=d.split(', '),Q=s.split(', ');if(P.length>=2&&P[0].split(' ').length<=6)return{d:P[0]+', '+low(P[0])+', '+P.slice(1).join(', '),s:Q[0]+', '+Q[0]+', '+Q.slice(1).join(', ')};}
-  if(r<.86)return tail(/contact|switching|departure 1|ground 1/i.test(d)?bye():pk(['thanks','thank you','appreciate it','thanks a lot','much obliged']));
-  if(/cleared to land/i.test(d))return tail(pk(['runway in sight','bit bumpy out here','nice evening for it'.replace('evening',hr<12?'morning':hr<18?'afternoon':'evening')]));
-  if(/cleared for takeoff|takeoff/i.test(d))return tail(pk(['rolling','here we go','thanks for the quick turn']));
-  if(/taxi|push/i.test(d))return tail(pk(['thanks for the help','we will take it easy','nice and slow']));
+  if(said)return{d,s};
+  if(r<.86)return tail(/contact|switching|departure 1|ground 1|\b(to|for|on) (departure|ground)\b/i.test(d)?bye():rmk('m_thanks',['thanks','thank you','appreciate it','thanks a lot','much obliged']));
+  if(/cleared to land/i.test(d))return tail(rmk('m_rland',['runway in sight','bit bumpy out here','nice evening for it'.replace('evening',hr<12?'morning':hr<18?'afternoon':'evening')]));
+  if(/cleared for takeoff|takeoff/i.test(d))return tail(rmk('m_rto',['rolling','here we go','thanks for the quick turn']));
+  if(/taxi|push/i.test(d))return tail(rmk('m_rtaxi',['thanks for the help','we will take it easy','nice and slow']));
   return tail(pk(['thanks','you bet','will do']));}
  // the pilot calling you
- const m=d.match(CALLRE),ctx=()=>/request push/i.test(d)?['ready when you are','no rush','we are running a little behind if you can help']:/clear of runway/i.test(d)?['braking action was good','thanks for the help','bit of a bump on short final','nice to be on the ground']:
-  /ready for departure|, ready$/i.test(d)?['ready to go','we can take an immediate','whenever you are ready']:/ILS runway|mile final/i.test(d)?['smooth ride down','light chop on the approach','runway in sight']:/level .* over/i.test(d)?['smooth ride so far','light chop in the descent','looking for lower when you can']:
-  /still (waiting|holding|standing)/i.test(d)?['any idea how long','just making sure you have not forgotten us','we are burning fuel here']:/request taxi|push complete/i.test(d)?['whenever you can','no rush']:/switching/i.test(d)?[bye()]:['thanks'];
+ const CK={push:'m_push',pushdone:'m_taxi',ready:'m_ready',clear:'m_clear',clearon:'m_clear',clearg:'m_clear',ils:'m_final',final:'m_final',checkin:'m_level',late:'m_wait',waitpush:'m_wait',waittaxi:'m_wait',swg:'m_bye',swd:'m_bye'},
+  DEF={m_push:['ready when you are','no rush','we are running a little behind if you can help'],m_clear:['braking action was good','thanks for the help','bit of a bump on short final','nice to be on the ground'],m_ready:['ready to go','we can take an immediate','whenever you are ready'],
+   m_final:['smooth ride down','light chop on the approach','runway in sight'],m_level:['smooth ride so far','light chop in the descent','looking for lower when you can'],m_wait:['any idea how long','just making sure you have not forgotten us','we are burning fuel here'],m_taxi:['whenever you can','no rush']},
+  cat=(key&&CK[key])||(/request push/i.test(d)?'m_push':/clear of runway/i.test(d)?'m_clear':/ready for departure|, ready$/i.test(d)?'m_ready':/ILS runway|mile final/i.test(d)?'m_final':/level .* over/i.test(d)?'m_level':/still (waiting|holding|standing)/i.test(d)?'m_wait':/request taxi|push complete/i.test(d)?'m_taxi':/switching/i.test(d)?'m_bye':null);
+ const m=d.match(CALLRE),ctx=()=>cat==='m_bye'?[bye()]:cat?[rmk(cat,DEF[cat])]:['thanks'];
+ if(cat==='m_bye'&&said)return{d,s};
  if(m){const f=m[1],rest=d.slice(m[0].length),k=s.indexOf(', '),sf=k>0?s.slice(0,k):f,srest=k>0?s.slice(k+2):s;
   if(r<.24)return tail(greet);
   if(r<.38)return{d:`${f}, ${greet}, ${rest}`,s:`${sf}, ${greet}, ${srest}`};
@@ -844,7 +876,7 @@ function human(a,d,s,rb){
   if(r<.62)return{d:`${f}, ${f}, ${rest}`,s:`${sf}, ${sf}, ${srest}`};
   if(r<.74){const x=stumble();if(x)return x;}
   return tail(pk(ctx()));}
- if(r<.3)return{d:'And '+d,s:'And '+s};
+ if(r<.3&&!/^and /i.test(d))return{d:'And '+d,s:'And '+s};
  if(r<.5){const x=stumble();if(x)return x;}
  return tail(pk(ctx()));
 }
@@ -855,13 +887,13 @@ function preview(a,cmds){
  if(!G||G.over||a.gone)return null;const i=G.ac.indexOf(a);if(i<0)return null;let b;try{b=structuredClone(a);}catch(e){return null;}
  const keep={ac:G.ac,st:Object.assign({},G.st),score:G.score,sel:G.sel};let out=null;
  G.ac=keep.ac.slice();G.ac[i]=b;if(G.sel===a)G.sel=b;DRY={};
- try{respond(b,cmds);if(DRY.d)out={d:DRY.d,s:DRY.s};}catch(e){out=null;}
+ try{respond(b,cmds);if(DRY.d)out={d:DRY.d,s:DRY.s,m:DRY.m};}catch(e){out=null;}
  DRY=null;G.ac=keep.ac;Object.assign(G.st,keep.st);G.score=keep.score;G.sel=keep.sel;return out;
 }
 function ahead(txt){
  if(!G||G.over||G.paused||!OPT.voice||!TTS||!txt)return;const p=parseTx(txt);if(!p.ac||!p.cmds.length)return;
  const key=p.ac.cs+'|'+JSON.stringify(p.cmds),now=performance.now();if(SPEC&&SPEC.key===key&&now-SPEC.t<6000)return;
- const r=preview(p.ac,p.cmds);if(!r)return;const h=human(p.ac,r.d,r.s,true);
+ const r=preview(p.ac,p.cmds);if(!r)return;const h=word(p.ac,r.d,r.s,true,r.m);
  SPEC={key,a:p.ac,raw:r.s,h,t:now,rp:radioFetch({v:p.ac.voice,al:p.ac.al?p.ac.al.icao:'',text:h.s})};
 }
 // "Standby": you have heard the aircraft and will come back to it. It stops asking. If nothing comes for STBY seconds it reminds you once.
@@ -878,13 +910,13 @@ function stbyNeed(a){   // what the aircraft is still waiting for: [who it calls
  return null;}
 function stbyTick(a){if(!a.stby)return;if(a.stbyPh!==a.phase+(a.ga?'g':'')){a.stby=0;return;}if(G.t-a.stby<STBY)return;a.stby=0;const n=stbyNeed(a);if(!n)return;a.stbyEnd=G.t;
  const j=/^for /.test(n[1])?' ':', ';pilot(a,`${n[0]}, ${a.say}, still standing by${j}${n[1]}`,`${n[0]}, ${sayCs(a)}, still standing by${j}${n[2]}`);}
-function pilot(a,text,speech,prio,rb){
- if(DRY){if(rb&&!DRY.d){DRY.d=text;DRY.s=speech||text;}return;}
+function pilot(a,text,speech,prio,rb,m){
+ if(DRY){if(rb&&!DRY.d){DRY.d=text;DRY.s=speech||text;DRY.m=m;}return;}
  if(!rb){   // a pilot calling you: one at a time, see callPump
-  const it={a,text,speech:speech||text,prio,ph:a.phase,ack:!/switching to|going around/i.test(text)};
+  const it={a,text,speech:speech||text,prio,ph:a.phase,m,ack:!/switching to|going around/i.test(text)};
   if(/PAN PAN|mayday|going around/i.test(text)){const h=human(a,it.text,it.speech,false);logLine('pl',a.cs,h.d);tts(a,h.s,prio);return;}   // urgent calls break in
   G.callQ.push(it);callPump();return;}
- let h,rp=null;if(SPEC&&SPEC.a===a&&SPEC.raw===(speech||text)&&performance.now()-SPEC.t<20000){h=SPEC.h;rp=SPEC.rp;SPEC=null;}else h=human(a,text,speech||text,rb);
+ let h,rp=null;if(SPEC&&SPEC.a===a&&SPEC.raw===(speech||text)&&performance.now()-SPEC.t<20000){h=SPEC.h;rp=SPEC.rp;SPEC=null;}else h=word(a,text,speech||text,rb,m);
  logLine('pl',a.cs,h.d);tts(a,h.s,prio,rp);}
 // No back-to-back calls. A pilot who calls you holds the frequency until you answer that aircraft; the others wait their turn.
 // If you do not answer, the next one calls after CALL_WAIT seconds so nobody is stuck. Answering an aircraft also drops its own queued call.
@@ -892,7 +924,7 @@ const CALL_WAIT=25,CALL_GAP=2;
 function callPump(){
  if(!G||G.over||G.floor)return;let it;
  while((it=G.callQ.shift())){if(it.a.gone||it.a.phase!==it.ph)continue;
-  const h=human(it.a,it.text,it.speech,false);logLine('pl',it.a.cs,h.d);tts(it.a,h.s,it.prio);G.floor={a:it.a,wait:it.ack?CALL_WAIT:CALL_GAP};return;}
+  const h=word(it.a,it.text,it.speech,false,it.m);logLine('pl',it.a.cs,h.d);tts(it.a,h.s,it.prio);G.floor={a:it.a,wait:it.ack?CALL_WAIT:CALL_GAP};return;}
 }
 function callTick(rdt){const f=G.floor;if(f){const talking=OPT.voice&&TTS&&(ttsCur||ttsQ.length||ptt);if(!talking)f.wait-=rdt;if(f.wait<=0||f.a.gone)G.floor=null;}if(!G.floor&&G.callQ.length)callPump();}
 function callAck(a){if(G.floor&&G.floor.a===a)G.floor={a,wait:CALL_GAP};G.callQ=G.callQ.filter(q=>q.a!==a);}
@@ -1092,7 +1124,7 @@ function transmit(raw,alts,src){
 }
 function respond(a,cmds){
  if(a.gone||!G||G.over)return;if(!DRY)callAck(a);
- const T=TYPES[a.type],out=[],sp=[],add=(d,s)=>{out.push(d);sp.push(s||d);},air=a.phase==='air'&&!a.handed;
+ const T=TYPES[a.type],out=[],sp=[],parts=[],add=(d,s,k,v)=>{out.push(d);sp.push(s||d);parts.push({d,s:s||d,k,v});},air=a.phase==='air'&&!a.handed;
  if(!cmds.length)add('say again');
  // once in a while a pilot misses the call and asks you to repeat it (never a landing, takeoff, crossing or go-around instruction, and only once per aircraft)
  if(HM.on&&!DRY&&cmds.length&&!a.sa&&Math.random()<HM.miss*chatty(a)&&!cmds.some(c=>['land','to','ga','cancel','cross','luaw','exit','hs','stby'].includes(c.k))){a.sa=1;const v=pk([['Say again for','Say again for'],['Sorry, was that for','Sorry, was that for'],['Blocked, say again for','Blocked, say again for'],['We were on the other radio, say again for','We were on the other radio, say again for']]);
@@ -1101,48 +1133,48 @@ function respond(a,cmds){
  for(const c of cmds)switch(c.k){
   case'hdg':{if(!air){add('unable heading');break;}let h=c.rwyHdg?Math.round(ENDS[a.rwy].hdg):c.v;if(h===0)h=360;
    if(a.est){a.est=false;a.onGS=false;a.app=null;a.clrLand=false;}a.bound=null;a.ga=false;a.tHdg=h%360;a.turn=c.dir||0;
-   const dw=c.dir<0?'left ':c.dir>0?'right ':'';add(`${dw}heading ${pad(h,3)}`,`${dw}heading ${digits(pad(h,3))}`);break;}
+   const dw=c.dir<0?'left ':c.dir>0?'right ':'';add(`${dw}heading ${pad(h,3)}`,`${dw}heading ${digits(pad(h,3))}`,c.dir<0?'r_hdgl':c.dir>0?'r_hdgr':'r_hdg',{hdg:[pad(h,3),digits(pad(h,3))]});break;}
   case'alt':{if(!air){add('unable altitude');break;}if(a.onGS){add("unable, we're on the glidepath");break;}
    if(c.v<2000&&a.kind==='arr'){add(`unable ${dispAlt(c.v)}, below minimum vectoring altitude`,'unable, below minimum vectoring altitude');break;}
-   const v=clamp(c.v,2000,23000),vb=v<a.alt-50?'descend':v>a.alt+50?'climb':'maintain';a.tAlt=v;add(`${vb} ${dispAlt(v)}`,`${vb} ${sayAlt(v)}`);break;}
+   const v=clamp(c.v,2000,23000),vb=v<a.alt-50?'descend':v>a.alt+50?'climb':'maintain';a.tAlt=v;add(`${vb} ${dispAlt(v)}`,`${vb} ${sayAlt(v)}`,vb==='climb'?'r_climb':vb==='descend'?'r_desc':null,{alt:[dispAlt(v),sayAlt(v)]});break;}
   case'spd':{if(!air){add('unable speed');break;}if(c.resume){a.aSpd=null;add('normal speed');break;}
    const hi=a.alt>10000?300:250;if(c.v<T.vapp){a.aSpd=T.vapp;add(`unable ${c.v}, minimum speed ${T.vapp}`,`unable, minimum speed ${digits(T.vapp)}`);}
-   else{a.aSpd=Math.min(c.v,hi);add(`speed ${a.aSpd}`,`speed ${digits(a.aSpd)}`);}break;}
-  case'expect':if(a.kind==='arr'&&activeEnd(c.rwy)){a.rwy=c.rwy;add(`expecting runway ${c.rwy}`,`expecting runway ${sayRwy(c.rwy)}`);}else add('unable');break;
+   else{a.aSpd=Math.min(c.v,hi);add(`speed ${a.aSpd}`,`speed ${digits(a.aSpd)}`,'r_spd',{spd:[a.aSpd,digits(a.aSpd)]});}break;}
+  case'expect':if(a.kind==='arr'&&activeEnd(c.rwy)){a.rwy=c.rwy;add(`expecting runway ${c.rwy}`,`expecting runway ${sayRwy(c.rwy)}`,'r_exp',{rwy:[c.rwy,sayRwy(c.rwy)]});}else add('unable');break;
   case'app':{if(a.kind!=='arr'||!air){add('unable approach');break;}const r=c.rwy||a.app||a.rwy;
    if(!activeEnd(r)){add(`unable runway ${r}, not in use`,`unable runway ${sayRwy(r)}, not in use`);break;}
-   if(a.est&&a.app!==r){a.est=false;a.onGS=false;a.clrLand=false;}a.app=a.rwy=r;add(`cleared ILS runway ${r} approach`,`cleared I L S runway ${sayRwy(r)} approach`);break;}
+   if(a.est&&a.app!==r){a.est=false;a.onGS=false;a.clrLand=false;}a.app=a.rwy=r;add(`cleared ILS runway ${r} approach`,`cleared I L S runway ${sayRwy(r)} approach`,'r_ils',{rwy:[r,sayRwy(r)]});break;}
   case'land':{if(a.kind!=='arr'||!air){add('unable');break;}const r=c.rwy||a.app||a.rwy;
    if(a.app&&c.rwy&&c.rwy!==a.app){add(`negative, we're on the approach for runway ${a.app}`,`negative, we are on the approach for runway ${sayRwy(a.app)}`);break;}
    if(!activeEnd(r)){add(`unable runway ${r}, not in use`,`unable runway ${sayRwy(r)}`);break;}
-   if(!a.app){a.app=a.rwy=r;}a.clrLand=true;add(`cleared to land runway ${r}`,`cleared to land runway ${sayRwy(r)}`);break;}
+   if(!a.app){a.app=a.rwy=r;}a.clrLand=true;add(`cleared to land runway ${r}`,`cleared to land runway ${sayRwy(r)}`,'r_land',{rwy:[r,sayRwy(r)]});break;}
   case'ga':if(a.kind==='arr'&&air&&(a.est||a.app)){goAround(a,'',true);add('going around');}else add('unable');break;
-  case'continue':if(a.phase==='taxi'){if(a.partial&&a.pi>=a.path.length){const r=doTaxi(a,{via:[]});add(r.d,r.s);break;}a.stopCmd=false;add('continuing taxi');break;}add(a.est?'continue approach':'roger');break;
-  case'push':{const r=doPush(a);add(r.d,r.s);break;}
-  case'taxi':{const r=doTaxi(a,c);add(r.d,r.s);break;}
-  case'hs':{const r=doHoldShort(a,c);add(r.d,r.s);break;}
-  case'stby':a.stby=G.t;a.stbyPh=a.phase+(a.ga?'g':'');add(pick(['standing by','standing by','roger, standing by','standing by, no rush']),'standing by');break;
-  case'exit':if(a.kind==='arr'&&['air','rollout','vacate'].includes(a.phase)){a.exitHold=true;add('wilco, we will exit the runway and hold');}else if(a.kind==='arr'&&a.phase==='clear'){a.exitHold=true;add('holding position');}else add('unable');break;
-  case'cross':{const r=doCross(a,c);add(r.d,r.s);break;}
+  case'continue':if(a.phase==='taxi'){if(a.partial&&a.pi>=a.path.length){const r=doTaxi(a,{via:[]});add(r.d,r.s,r.k,r.v);break;}a.stopCmd=false;add('continuing taxi','continuing taxi','r_cont');break;}add(a.est?'continue approach':'roger');break;
+  case'push':{const r=doPush(a);add(r.d,r.s,r.k,r.v);break;}
+  case'taxi':{const r=doTaxi(a,c);add(r.d,r.s,r.k,r.v);break;}
+  case'hs':{const r=doHoldShort(a,c);add(r.d,r.s,r.k,r.v);break;}
+  case'stby':a.stby=G.t;a.stbyPh=a.phase+(a.ga?'g':'');add('standing by','standing by','r_stby');break;
+  case'exit':if(a.kind==='arr'&&['air','rollout','vacate'].includes(a.phase)){a.exitHold=true;add('wilco, we will exit the runway and hold');}else if(a.kind==='arr'&&a.phase==='clear'){a.exitHold=true;add('holding position','holding position','r_hold');}else add('unable');break;
+  case'cross':{const r=doCross(a,c);add(r.d,r.s,r.k,r.v);break;}
   case'luaw':case'to':{
    if(a.kind!=='dep'||a.phase==='air'||a.phase==='roll'){add(a.kind==='dep'?"we're already rolling":'unable, we are an arrival');break;}
-   if(a.phase==='taxi'&&nearHold(a)&&!(c.rwy&&c.rwy!==a.rwy)){a.luPend={to:c.k==='to'};if(c.k==='to')add(`cleared for takeoff runway ${a.rwy}`,`cleared for takeoff runway ${sayRwy(a.rwy)}`);else add(`lining up and waiting runway ${a.rwy}`,`line up and wait runway ${sayRwy(a.rwy)}`);break;}
+   if(a.phase==='taxi'&&nearHold(a)&&!(c.rwy&&c.rwy!==a.rwy)){a.luPend={to:c.k==='to'};if(c.k==='to')add(`cleared for takeoff runway ${a.rwy}`,`cleared for takeoff runway ${sayRwy(a.rwy)}`,'r_to',{rwy:[a.rwy,sayRwy(a.rwy)]});else add(`lining up and waiting runway ${a.rwy}`,`line up and wait runway ${sayRwy(a.rwy)}`,'r_luaw',{rwy:[a.rwy,sayRwy(a.rwy)]});break;}
    if(a.phase==='gate'||a.phase==='taxi'){add('unable, not at the runway yet');break;}
    if(c.rwy&&c.rwy!==a.rwy){add(`negative, we're at runway ${a.rwy}`,`negative, we are at runway ${sayRwy(a.rwy)}`);break;}
    if(a.phase==='hold'){const q=holdQ(a.rwy).indexOf(a);if(q>0){add(`unable, we're number ${q+1} for runway ${a.rwy}`,`unable, we are number ${q+1} for departure`);break;}
     a.phase='enter';a.timer=22;a.ex=a.x;a.ey=a.y;}
-   if(c.k==='to'){a.clrTO=true;add(`cleared for takeoff runway ${a.rwy}`,`cleared for takeoff runway ${sayRwy(a.rwy)}`);}
-   else add(`lining up and waiting runway ${a.rwy}`,`line up and wait runway ${sayRwy(a.rwy)}`);break;}
-  case'cancel':if(a.phase==='taxi'){a.stopCmd=true;add('holding position');break;}if(a.kind==='dep'&&['enter','lined','roll'].includes(a.phase)){a.clrTO=false;if(a.phase==='roll'){if(a.ias>100){a.clrTO=true;add('unable, above V1, continuing');}else{a.phase='stop';add('stopping');}}else add('holding position');}else add('roger');break;
+   if(c.k==='to'){a.clrTO=true;add(`cleared for takeoff runway ${a.rwy}`,`cleared for takeoff runway ${sayRwy(a.rwy)}`,'r_to',{rwy:[a.rwy,sayRwy(a.rwy)]});}
+   else add(`lining up and waiting runway ${a.rwy}`,`line up and wait runway ${sayRwy(a.rwy)}`,'r_luaw',{rwy:[a.rwy,sayRwy(a.rwy)]});break;}
+  case'cancel':if(a.phase==='taxi'){a.stopCmd=true;add('holding position','holding position','r_hold');break;}if(a.kind==='dep'&&['enter','lined','roll'].includes(a.phase)){a.clrTO=false;if(a.phase==='roll'){if(a.ias>100){a.clrTO=true;add('unable, above V1, continuing');}else{a.phase='stop';add('stopping');}}else add('holding position','holding position','r_hold');}else add('roger');break;
   case'contact':{const gOK=a.kind==='arr'&&['rollout','vacate','clear'].includes(a.phase),dOK=a.kind==='dep'&&a.phase==='air'&&!a.handed;
    if(G.gnd&&gOK&&c.to!=='dep'){const g=a.gate?a.gate.ref:'';add(g?`we are with you, request taxi to gate ${g}`:'we are with you',g?`we are with you, request taxi to gate ${sayRef(g)}`:'we are with you');break;}
-   if(dOK&&c.to!=='gnd'){handoff(a,false);add(`Departure ${FQ.dep}, good day`,`departure ${sayFq(FQ.dep)}, good day`);}
-   else if(gOK&&c.to!=='dep'){if(a.phase==='clear')toGround(a,false);else a.gnd=true;add(`Ground ${FQ.gnd}`+(a.gnd?' when clear':''),`ground ${sayFq(FQ.gnd)}`+(a.gnd?' when clear':''));}
+   if(dOK&&c.to!=='gnd'){handoff(a,false);add(`Departure ${FQ.dep}, good day`,`departure ${sayFq(FQ.dep)}, good day`,'r_depf',{fq:[FQ.dep,sayFq(FQ.dep)]});}
+   else if(gOK&&c.to!=='dep'){if(a.phase==='clear')toGround(a,false);else a.gnd=true;add(`Ground ${FQ.gnd}`+(a.gnd?' when clear':''),`ground ${sayFq(FQ.gnd)}`+(a.gnd?' when clear':''),a.gnd?null:'r_gnd',{fq:[FQ.gnd,sayFq(FQ.gnd)]});}
    else if(dOK)add(`confirm Departure ${FQ.dep}?`,`confirm departure ${sayFq(FQ.dep)}`);
    else if(gOK)add(`confirm Ground ${FQ.gnd}?`,`confirm ground ${sayFq(FQ.gnd)}`);
    else add(a.kind==='dep'?'unable, still on the ground':'unable, still airborne');break;}
  }
- pilot(a,cap(out.join(', '))+', '+a.say,sp.join(', ')+', '+sayCs(a),true,true);ui(true);
+ pilot(a,cap(out.join(', '))+', '+a.say,sp.join(', ')+', '+sayCs(a),true,true,{parts});ui(true);
 }
 
 /* ================= push-to-talk ================= */
@@ -1431,13 +1463,13 @@ function endShift(title){
 $('#bEnd').addEventListener('click',()=>{if(G&&!G.over)endShift();});
 
 /* ================= start screen ================= */
-const saveSetup=()=>{try{localStorage.setItem('yyz-setup',JSON.stringify({role:OPT.role,traf:OPT.traf,hard:OPT.hard}));}catch(e){}};
+const saveSetup=()=>{try{localStorage.setItem('yyz-setup',JSON.stringify({role:OPT.role,traf:OPT.traf,hard:OPT.hard,ai:AI.on}));}catch(e){}};
 function picker(id,tbl,key){const dv=$(id);for(const k in tbl){const d=tbl[k],b=document.createElement('button');b.className='diff'+(k===OPT[key]?' on':'');b.dataset.k=k;b.innerHTML=`<b>${d.name}</b><span>${d.desc}</span>`;dv.appendChild(b);}
  dv.addEventListener('click',e=>{const b=e.target.closest('.diff');if(!b)return;OPT[key]=b.dataset.k;dv.querySelectorAll('.diff').forEach(x=>x.classList.toggle('on',x===b));saveSetup();});}
 {const dv=$('#apts');for(const[id,nm,desc]of APT_LIST){const b=document.createElement('button');b.className='diff'+(id===APT.id?' on':'');b.dataset.k=id;b.innerHTML=`<i>${id}</i><b>${nm}</b><span>${desc}</span>`;dv.appendChild(b);}
  dv.addEventListener('click',e=>{const b=e.target.closest('.diff');if(!b||b.dataset.k===APT.id)return;try{localStorage.setItem('atc-apt',b.dataset.k);}catch(e){}location.href=location.pathname;});
  document.title=APT.id+' — '+APT.name+' Tower';$('#start h1').innerHTML=`${APT.name}<small>${APT.id} · TOWER / ARRIVAL CONTROL</small>`;document.querySelectorAll('.mon')[1].dataset.label='SITUATION DISPLAY · '+APT.city.toUpperCase()+' TERMINAL';}
-picker('#roles',ROLES,'role');picker('#traf',TRAFFIC,'traf');$('#oHard').checked=OPT.hard;$('#oHard').addEventListener('change',e=>{OPT.hard=e.target.checked;saveSetup();});
+picker('#roles',ROLES,'role');picker('#traf',TRAFFIC,'traf');$('#oHard').checked=OPT.hard;$('#oHard').addEventListener('change',e=>{OPT.hard=e.target.checked;saveSetup();});$('#oAI').checked=AI.on;aiNote();$('#oAI').addEventListener('change',e=>{AI.on=e.target.checked;saveSetup();});
 $('#oTilt').addEventListener('change',e=>setTilt(e.target.checked));
 $('#go').addEventListener('click',()=>{
  OPT.speed=+$('#oSpd').value;OPT.hard=$('#oHard').checked;setVoice($('#oVoice').checked);setTilt($('#oTilt').checked);audio();
