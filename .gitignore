@@ -1,3 +1,4 @@
 voice-log.jsonl
 .DS_Store
 __pycache__/
+.venv-ai/

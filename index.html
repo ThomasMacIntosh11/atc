@@ -105,6 +105,7 @@ body.tx #pttBtn{background:linear-gradient(#3a1d1b,#261312);color:#fff}
 .opts{display:flex;gap:20px;align-items:center;margin:14px 0 4px;color:#9fb0b9;flex-wrap:wrap}
 .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .opts select{background:#0c1114;color:#dfe7ec;border:1px solid #2c343a;border-radius:4px;font:inherit;padding:2px 4px}
+.mic input[type=password]{background:#0c1114;color:#dfe7ec;border:1px solid #2c343a;border-radius:4px;font:inherit;padding:4px 6px;width:210px}.mic .mini{background:none;color:#9fb0b9;border:1px solid #2c343a;border-radius:4px;font:inherit;padding:4px 9px;cursor:pointer;white-space:nowrap}.mic .mini:hover{color:#dfe7ec;border-color:#4a565e}
 .mic{display:flex;gap:10px;align-items:center;margin:12px 0;padding:9px 12px;background:#0a0d0f;border:1px dashed #2c343a;border-radius:6px;color:#b8c5cc}
 #go,.primary{background:#2fbf71;border:0;border-radius:6px;color:#03150b;font:700 13px var(--mono);letter-spacing:.2em;padding:11px 26px}
 #go:hover,.primary:hover{background:#4fe08f}
@@ -170,6 +171,7 @@ body.tx #pttBtn{background:linear-gradient(#3a1d1b,#261312);color:#fff}
   <label title="Wake-turbulence spacing behind heavies, the odd emergency and pilot go-around, and any runway layout"><input type="checkbox" id="oHard"> Surprises (emergencies, go-arounds, wake spacing)</label>
   <label title="Pilots choose from many AI-written ways to say each call and readback, so no two aircraft sound the same. Off: the standard script."><input type="checkbox" id="oAI"> AI-written pilot wording <span id="aiN" style="opacity:.6"></span></label>
  </div>
+ <div class="mic" id="aiLive" hidden><span id="aiLiveTxt" style="flex:1"></span><input type="password" id="aiKey" placeholder="paste API key (sk-ant-…)" autocomplete="off" spellcheck="false"><button id="aiKeyGo" class="mini">Save key</button><button id="aiKeyRm" class="mini" hidden>Remove key</button></div>
  <div class="mic"><i id="chkLamp"></i><span id="chkTxt" style="flex:1">Mic check: hold <kbd>fn</kbd> and say “<span id="micEx">Air Canada 720</span>, cleared to land”. The lamp should light.</span></div>
  <button id="go">START SHIFT</button>
  <div class="cheat" id="cheat"></div>
@@ -649,7 +651,7 @@ function newGame(){
  setRange(d.rng);if(d.twr||G.gnd)fitApt(VT,cvT);else fitFinal(VT,cvT);syncBtns();
  $('#fqArr label').textContent=d.twr?'ARR':'ARR · YOU';$('#fqGnd label').textContent=G.gnd?'GND · YOU':'GND · HAND OFF';$('#fqGnd').classList.toggle('ho',!G.gnd);
  $('#log').innerHTML='';
- logLine('sys','',`Shift started. ${d.name}${G.gnd?' + Ground':''}. Information ${NATO[G.atis]}: wind ${pad(G.wind.dir,3)} at ${G.wind.spd}, landing ${A.join(' and ')}, departing ${F.dep.join(' and ')}.`);
+ logLine('sys','',`Shift started. ${d.name}${G.gnd?' + Ground':''}. Information ${NATO[G.atis]}: wind ${pad(G.wind.dir,3)} at ${G.wind.spd}, landing ${A.join(' and ')}, departing ${F.dep.join(' and ')}.`);aiFresh();
  ui(true);
 }
 function expRwy(f){const A=G.F.arr;let b=A[0],bd=1e9;for(const r of A){const e=ENDS[r],d=Math.hypot(f.x-(e.thr.x-e.ux*12),f.y-(e.thr.y-e.uy*12));if(d<bd){bd=d;b=r;}}return b;}   // the arrival runway whose final is nearer the fix
@@ -819,13 +821,30 @@ const HM={on:true,rate:.24,miss:.03},chatty=a=>.4+((a.voice*37)%100)/83,pk=l=>l[
 // AI-written wording. ai-lines.json holds many ways to say each standard call and readback, written by an AI model and checked by tools/ailines.py.
 // They are templates: the game fills in the callsign, runway, gate and so on, so the wording varies but the facts cannot. A line is picked on the
 // spot, so nothing waits for a model. About a third of the time the pilot still uses the textbook wording; terse pilots pick the shorter lines.
-const AI={on:true,L:null,n:0,last:new Map()};
+const AI={on:true,L:null,n:0,last:new Map(),F:{},fn:0,live:null,liveT:0,busy:false,err:'',cost:0};
 try{AI.on=JSON.parse(localStorage.getItem('yyz-setup')||'{}').ai!==false;}catch(e){}
 const aiNote=()=>{const e=$('#aiN');if(e)e.textContent=AI.n?`${AI.n} lines loaded`:'lines not found, using the standard script';};
 fetch('ai-lines.json').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.lines){AI.L=j.lines;AI.n=Object.values(j.lines).reduce((n,l)=>n+l.length,0);}aiNote();}).catch(aiNote);
-const rmk=(k,def)=>pk(AI.on&&AI.L&&AI.L[k]&&AI.L[k].length?AI.L[k]:def);
+// Live wording (optional). With an Anthropic API key saved, the local server asks Claude for a fresh batch of lines when a shift starts and every few
+// minutes after (ai_server.py, tools/ailive.py). They join the shipped lines and are preferred, so each session sounds different. Still picked on the spot.
+const aiPool=k=>{const L=AI.L&&AI.L[k]||[],F=AI.F[k]||[];return F.length&&(!L.length||Math.random()<.65)?F:L;};
+function aiLiveNote(){const b=$('#aiLive'),s=AI.live;if(!b)return;b.hidden=!(s&&s.sdk);if(!s||!s.sdk)return;
+ $('#aiKey').hidden=$('#aiKeyGo').hidden=!!s.key;$('#aiKeyRm').hidden=!s.key;
+ $('#aiLiveTxt').textContent=(s.key?'Live wording from Claude is on: new lines are written when a shift starts and every few minutes after.'+(AI.fn?` ${AI.fn} fresh lines so far, about $${AI.cost.toFixed(2)}.`:'')
+  :'Live wording from Claude: paste your Anthropic API key and new lines are written for every shift. The key is kept in your Mac\u2019s Keychain.')+(AI.err?' '+AI.err:'');}
+function aiFresh(){
+ if(!AI.on||!AI.live||!AI.live.sdk||!AI.live.key||AI.busy||AI.stop)return;AI.busy=true;AI.liveT=performance.now();
+ fetch('/ai/fresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({apt:APT.name+' ('+APT.id+')'})}).then(r=>r.json()).then(j=>{AI.busy=false;
+  if(j&&j.lines){let n=0;for(const k in j.lines){const have=new Set(AI.F[k]||[]);for(const t of j.lines[k])if(typeof t==='string'&&!have.has(t)){have.add(t);n++;}AI.F[k]=[...have].slice(-15);}
+   if(!j.cached)AI.cost+=+j.cost||0;AI.fn+=n;AI.err='';if(n&&G&&!G.over)logLine('sys','',`Fresh pilot wording from Claude: ${n} new lines.`);}
+  else if(j&&j.error!=='busy'){const m=j&&j.msg||'No lines came back.';if(G&&!G.over&&AI.err!==m)logLine('sys','','Live pilot wording is not working: '+m+' Using the built-in lines.');AI.err=m;if(j&&(j.error==='limit'||j.error==='key'||j.error==='denied'))AI.stop=true;}
+  aiLiveNote();}).catch(()=>{AI.busy=false;});}
+const aiKeySend=k=>fetch('/ai/key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k})}).then(r=>r.json()).then(j=>{if(j.error)AI.err=j.msg||'';else{AI.live=j;AI.err=j.warn||'';AI.stop=false;if(!j.key){AI.F={};AI.fn=0;}}aiLiveNote();}).catch(()=>{});
+fetch('/ai/status').then(r=>r.ok?r.json():null).then(j=>{AI.live=j;aiLiveNote();}).catch(()=>{});
+setInterval(()=>{if(typeof G!=='undefined'&&G&&!G.over&&!G.paused&&document.visibilityState==='visible'&&performance.now()-AI.liveT>360000)aiFresh();},15000);
+const rmk=(k,def)=>{const L=AI.on&&AI.L?aiPool(k):[];return pk(L.length?L:def);};
 function aiPick(a,k,v,std){
- const L=AI.on&&AI.L&&AI.L[k];if(!L||!L.length||Math.random()<(std==null?.3:std))return null;
+ const L=AI.on&&AI.L&&aiPool(k);if(!L||!L.length||Math.random()<(std==null?.3:std))return null;
  let ok=L.filter(t=>(t.match(/\{[a-z]+\}/g)||[]).every(n=>n==='{cs}'||(v&&v[n.slice(1,-1)]!=null&&v[n.slice(1,-1)]!=='')));if(!ok.length)return null;
  if(chatty(a)<.75&&ok.length>3)ok=ok.slice().sort((x,y)=>x.length-y.length).slice(0,Math.ceil(ok.length/2));
  const lk=a.id+'|'+k,last=AI.last.get(lk);if(ok.length>1)ok=ok.filter(t=>t!==last);const t=pk(ok);AI.last.set(lk,t);return t;}
@@ -1469,7 +1488,7 @@ function picker(id,tbl,key){const dv=$(id);for(const k in tbl){const d=tbl[k],b=
 {const dv=$('#apts');for(const[id,nm,desc]of APT_LIST){const b=document.createElement('button');b.className='diff'+(id===APT.id?' on':'');b.dataset.k=id;b.innerHTML=`<i>${id}</i><b>${nm}</b><span>${desc}</span>`;dv.appendChild(b);}
  dv.addEventListener('click',e=>{const b=e.target.closest('.diff');if(!b||b.dataset.k===APT.id)return;try{localStorage.setItem('atc-apt',b.dataset.k);}catch(e){}location.href=location.pathname;});
  document.title=APT.id+' — '+APT.name+' Tower';$('#start h1').innerHTML=`${APT.name}<small>${APT.id} · TOWER / ARRIVAL CONTROL</small>`;document.querySelectorAll('.mon')[1].dataset.label='SITUATION DISPLAY · '+APT.city.toUpperCase()+' TERMINAL';}
-picker('#roles',ROLES,'role');picker('#traf',TRAFFIC,'traf');$('#oHard').checked=OPT.hard;$('#oHard').addEventListener('change',e=>{OPT.hard=e.target.checked;saveSetup();});$('#oAI').checked=AI.on;aiNote();$('#oAI').addEventListener('change',e=>{AI.on=e.target.checked;saveSetup();});
+picker('#roles',ROLES,'role');picker('#traf',TRAFFIC,'traf');$('#oHard').checked=OPT.hard;$('#oHard').addEventListener('change',e=>{OPT.hard=e.target.checked;saveSetup();});$('#oAI').checked=AI.on;aiNote();aiLiveNote();$('#aiKeyGo').addEventListener('click',()=>{const k=$('#aiKey').value.trim();$('#aiKey').value='';if(k)aiKeySend(k);});$('#aiKey').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#aiKeyGo').click();});$('#aiKeyRm').addEventListener('click',()=>aiKeySend(''));$('#oAI').addEventListener('change',e=>{AI.on=e.target.checked;saveSetup();});
 $('#oTilt').addEventListener('change',e=>setTilt(e.target.checked));
 $('#go').addEventListener('click',()=>{
  OPT.speed=+$('#oSpd').value;OPT.hard=$('#oHard').checked;setVoice($('#oVoice').checked);setTilt($('#oTilt').checked);audio();
