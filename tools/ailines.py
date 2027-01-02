@@ -92,6 +92,9 @@ _s('r_cont', 'rb', 'continuing taxi', 'Reading back an instruction to carry on t
 _s('r_gnd', 'rb', 'Ground {fq}', 'Reading back "contact Ground" with the frequency, after landing.', 'fq', 'fq', ['ground'], extra=3)
 _s('r_depf', 'rb', 'Departure {fq}, good day', 'Reading back "contact Departure" with the frequency, after takeoff. A short goodbye is fine here.', 'fq', 'fq', ['departure'], extra=4)
 _s('r_exp', 'rb', 'expecting runway {rwy}', 'Reading back which runway to expect.', 'rwy', 'rwy', ['expect'], extra=3)
+_s('r_ack', 'rb', 'roger', 'The controller passed on information with nothing to do. A one or two word acknowledgement.', '', '', ['roger|copy|copied|understood|got it|wilco'], extra=2)
+_s('r_ackw', 'rb', 'roger, standing by', 'The controller said what will happen later, or that there is a wait. Acknowledging, will wait for the next call.', '', '', ['roger|copy|copied|understood|okay|alright|wilco'], extra=4)
+_s('r_ackt', 'rb', 'looking for traffic', 'Airborne, the controller pointed out other traffic. Acknowledging.', '', '', ['traffic|looking|sight'], extra=3)
 _s('r_stby', 'rb', 'standing by', 'The controller said "standby". Acknowledging, will wait to be called back.', '', '', ['stand'], extra=3)
 
 _s('frame', 'frame', '{rb}, {cs}',

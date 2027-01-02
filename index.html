@@ -858,18 +858,19 @@ function word(a,d,s,rb,m){
  if(AI.on&&AI.L&&m){
   if(rb&&m.parts&&m.parts.length){const D=[],Q=[];let all=true;
    for(const p of m.parts){const t=p.k&&aiPick(a,p.k,p.v);if(!p.k)all=false;if(t){const f=aiFill(t,a,p.v);D.push(f.d);Q.push(f.s);}else{D.push(p.d);Q.push(p.s);}}
-   let fr=all&&aiPick(a,'frame',{rb:1},.55);if(fr&&/^\d/.test(D[0])&&!/^\{(rb|cs)\}/.test(fr))fr=null;   // not "and 23, cleared to land"
+   let fr=all&&aiPick(a,'frame',{rb:1},.55);if(fr&&m.parts.some(p=>/^r_ack/.test(p.k||'')))fr=Math.random()<.25?'{cs}, {rb}':null;if(fr&&/^\d/.test(D[0])&&!/^\{(rb|cs)\}/.test(fr))fr=null;   // not "and 23, cleared to land"
    const f=aiFill(fr||'{rb}, {cs}',a,{rb:[D.join(', '),Q.join(', ')]});d=cap(f.d);s=f.s;key=m.parts[m.parts.length-1].k||null;}
   else if(m.k){const t=aiPick(a,m.k,m.v);if(t){const f=aiFill(t,a,m.v);d=cap(f.d);s=f.s;}}}
  return human(a,d,s,rb,key);}
 function human(a,d,s,rb,key){
  if(!HM.on||!G||/PAN PAN|mayday|going around|emergency/i.test(d)||Math.random()>HM.rate*chatty(a))return{d,s};
- const low=x=>x.charAt(0).toLowerCase()+x.slice(1),r=Math.random(),hr=((Math.floor(G.clock/3600)-5)%24+24)%24,greet=hr<12?'good morning':hr<18?'good afternoon':'good evening';
+ const low=x=>x.startsWith(a.say)?x:x.charAt(0).toLowerCase()+x.slice(1),r=Math.random(),hr=((Math.floor(G.clock/3600)-5)%24+24)%24,greet=hr<12?'good morning':hr<18?'good afternoon':'good evening';
  const cs=a.say,scs=sayCs(a),name=cs.replace(/\s*\d.*$/,''),tail=t=>({d:d+', '+t,s:s+', '+t}),bye=()=>rmk('m_bye',['good day','see ya','have a good one','so long','thanks for the help',hr>=18?'good night':'cheers']),said=/good day|so long|see ya|have a good|cheers|take care|thanks/i.test(d);
  const stumble=()=>{if(!name||!d.includes(cs)||!s.includes(scs))return null;const num=(cs.match(/\d+/)||[''])[0];
   if(num.length>=3&&num[num.length-1]!==num[num.length-2]&&Math.random()<.5){const bad=num.slice(0,-2)+num[num.length-1]+num[num.length-2];return{d:d.replace(cs,`${name} ${bad}, correction, ${cs}`),s:s.replace(scs,`${name} ${bad.split('').join(' ')}, correction, ${scs}`)};}
   return{d:d.replace(cs,`${name}— uh, ${cs}`),s:s.replace(scs,`${name}, uh, ${scs}`)};};
  if(rb){   // reading back your instruction
+  if(/^r_ack/.test(key||'')){if(r<.3)return stumble()||{d,s};return r<.55&&!said?tail(pk(['thanks','no problem','appreciate the heads up','thanks for letting us know'])):{d,s};}   // a plain acknowledgement: never doubled ("roger, roger")
   if(/^(say again|unable|negative|stand by)/i.test(d))return r<.5?{d:'Uh, '+low(d),s:'Uh, '+s}:{d,s};
   if(r<.22&&!/^(uh|okay|alright|roger|and|wilco)\b/i.test(d)){const f=pk(['Uh','Okay','Alright','Roger','Uh, okay','Okay, uh']);return{d:f+', '+low(d),s:f+', '+s};}
   if(r<.38){const n=Math.random()<.5?1:2,w=d.split(' '),v=s.split(' ');const cl=x=>x.replace(/[,.]+$/,'');if(w.length>n+2&&v.length>n)return{d:cl(w.slice(0,n).join(' '))+'— '+low(d),s:cl(v.slice(0,n).join(' '))+', '+s};}
@@ -1057,6 +1058,7 @@ function applies(a,cmds){
    case'hs':return a.phase==='taxi'||a.phase==='hold';case'exit':return a.kind==='arr'&&(air||['rollout','vacate','clear'].includes(a.phase));
    case'cross':return a.phase==='taxi'&&!!a.stops&&a.stops.some(s=>!s.ok&&(!c.rwy||s.ph===ENDS[c.rwy].phys));
    case'contact':return c.to==='gnd'?a.kind==='arr'&&['rollout','vacate','clear'].includes(a.phase):c.to==='dep'?a.kind==='dep'&&a.phase==='air'&&!a.handed:(a.kind==='dep'&&a.phase==='air'&&!a.handed)||(a.kind==='arr'&&['rollout','vacate','clear'].includes(a.phase));
+   case'ack':case'stby':return true;
    default:return air;}});
 }
 function findAc(pre,cmds){
@@ -1128,15 +1130,35 @@ function parseCmds(t){
  const ORD=['hdg','alt','spd','app','land'];cmds.sort((a,b)=>(ORD.indexOf(a.k)+9)%9-(ORD.indexOf(b.k)+9)%9);
  return cmds;
 }
-function parseTx(text){const tk=tokenize(text);let k=tk.findIndex(t=>KW.has(t));if(k<0)k=tk.length;
- const pre=tk.slice(0,k).filter(t=>t!=='heavy'&&t!=='super'),all=tk[k]==='standby'?[{k:'stby'}]:parseCmds(tk.slice(k)).filter(x=>x.k!=='stby'),f=findAc(pre,all);   // "standby for push" is a standby, not a push
- return{ac:f.a,sure:!!f.sure,cmds:f.a?all:[],n:all.length,raw:text};}
+// Information, not an instruction: "we will line you up after the CRJ", "number two for departure", "traffic is a CRJ on a three mile final",
+// "expect a short delay". Nothing in it is carried out; the pilot just acknowledges. Words that talk about later ("we will", "I'll", "you'll",
+// "going to", "expect ...") end the instruction part of a transmission. "Traffic ...", "caution ..." and "number two ..." do too, unless a real
+// clearance follows them ("traffic departing ahead, cleared to land").
+const INFO_HARD=[['we','will'],['well'],['i','will'],['ill'],['you','will'],['youll'],['will','be'],['going','to'],['gonna'],['be','ready'],['get','ready'],['anticipate'],['be','advised'],['for','your','information'],['fyi'],['heads','up']];
+const INFO_T=new Set(['traffic','caution']),INFO_W=new Set('delay delays delayed wait waiting patience number sequence after behind ahead shortly soon moment minute minutes'.split(' '));
+const INFO_CUE=new Set('thanks thank sorry apologies appreciate good nice great roger copy understood correct affirm affirmative information advisory following welcome'.split(' '));
+const INFO_RISK=new Set('cleared land takeoff lineup cross taxi pushback'.split(' '));
+function infoCut(tk){let hard=-1,soft=-1;
+ for(let i=1;i<tk.length&&hard<0;i++){
+  if(INFO_HARD.some(m=>m.every((w,j)=>tk[i+j]===w))||tk[i]==='expect'&&!tk.slice(i+1,i+7).some(w=>w==='runway'||w==='ils'||/^\d\d[lrc]?$/.test(w)))hard=i;
+  else if(soft<0&&(INFO_T.has(tk[i])||tk[i]==='number'&&isN(tk[i+1]||'')))soft=i;}
+ return{hard,soft};}
+function parseTx(text){const tk0=tokenize(text),c=infoCut(tk0),first=t=>{const i=t.findIndex(x=>KW.has(x));return i<0?t.length:i;};
+ let tk=c.hard>=0?tk0.slice(0,c.hard):tk0,k=first(tk),info=c.hard>=0?'w':'';
+ const cmdsOf=()=>tk[k]==='standby'?[{k:'stby'}]:parseCmds(tk.slice(k)).filter(x=>x.k!=='stby');   // "standby for push" is a standby, not a push
+ let all=cmdsOf();
+ if(c.soft>=0&&c.soft<tk.length&&tk[k]!=='standby'&&!all.some(x=>x.k!=='contact')){info=INFO_T.has(tk[c.soft])?'t':'w';tk=tk.slice(0,c.soft);k=first(tk);all=cmdsOf();}
+ if(!all.length&&!tk.slice(k).some(t=>INFO_RISK.has(t))){   // a half-heard clearance still gets "say again"
+  if(!info)info=tk0.some(t=>INFO_T.has(t))?'t':tk0.some(t=>INFO_W.has(t))?'w':tk0.some(t=>INFO_CUE.has(t))?'i':'';
+  if(info)all=[{k:'ack',w:info}];}
+ const pre=tk.slice(0,k).filter(t=>t!=='heavy'&&t!=='super'),f=findAc(pre,all);
+ return{ac:f.a,sure:!!f.sure,cmds:f.a?all:[],n:all.length,ack:all.length>0&&all.every(x=>x.k==='ack'),raw:text};}
 let lastTx={s:'',t:0};
 function transmit(raw,alts,src){
  raw=(raw||'').trim();if(!raw)return;
  if(!G||G.over){$('#chkTxt').textContent='Heard: “'+raw+'”  — mic is working.';return;}
  const key=raw.toLowerCase().replace(/[^a-z0-9]/g,'');if(key===lastTx.s&&performance.now()-lastTx.t<4000)return;lastTx={s:key,t:performance.now()};
- let best=null,bs=-1;for(const t of [raw].concat(alts||[])){const p=parseTx(t),sc=(p.ac?4:0)+(p.ac&&p.cmds.length?2:0)+(p.sure?1:0)+(p.n?.5:0);if(sc>bs){bs=sc;best=p;}}
+ let best=null,bs=-1;for(const t of [raw].concat(alts||[])){const p=parseTx(t),sc=(p.ac?4:0)+(p.ac&&p.cmds.length?(p.ack?1.2:2):0)+(p.sure?1:0)+(p.n?.5:0);if(sc>bs){bs=sc;best=p;}}
  try{if(location.protocol.startsWith('http'))fetch('/log',{method:'POST',body:JSON.stringify({at:new Date().toISOString(),src:src||'typed',heard:raw,alts:alts||[],used:best.raw,ac:best.ac?best.ac.say:null,sure:best.sure,cmds:best.cmds,understood:best.n,onFreq:G.ac.filter(a=>a.owned).map(a=>a.say)})}).catch(()=>{});}catch(e){}
  if(!best.ac){ttsHold=Math.min(ttsHold,performance.now());setTimeout(pump,50);logLine('sys','',best.n?'No reply — the instruction was clear but not the callsign. Say airline and flight number first, or click the aircraft and repeat.':'No reply — not understood. Say the callsign, then the instruction.');return;}
  select(best.ac);respond(best.ac,best.cmds);
@@ -1146,9 +1168,9 @@ function respond(a,cmds){
  const T=TYPES[a.type],out=[],sp=[],parts=[],add=(d,s,k,v)=>{out.push(d);sp.push(s||d);parts.push({d,s:s||d,k,v});},air=a.phase==='air'&&!a.handed;
  if(!cmds.length)add('say again');
  // once in a while a pilot misses the call and asks you to repeat it (never a landing, takeoff, crossing or go-around instruction, and only once per aircraft)
- if(HM.on&&!DRY&&cmds.length&&!a.sa&&Math.random()<HM.miss*chatty(a)&&!cmds.some(c=>['land','to','ga','cancel','cross','luaw','exit','hs','stby'].includes(c.k))){a.sa=1;const v=pk([['Say again for','Say again for'],['Sorry, was that for','Sorry, was that for'],['Blocked, say again for','Blocked, say again for'],['We were on the other radio, say again for','We were on the other radio, say again for']]);
+ if(HM.on&&!DRY&&cmds.length&&!a.sa&&Math.random()<HM.miss*chatty(a)&&!cmds.some(c=>['land','to','ga','cancel','cross','luaw','exit','hs','stby','ack'].includes(c.k))){a.sa=1;const v=pk([['Say again for','Say again for'],['Sorry, was that for','Sorry, was that for'],['Blocked, say again for','Blocked, say again for'],['We were on the other radio, say again for','We were on the other radio, say again for']]);
   logLine('pl',a.cs,`${v[0]} ${a.say}?`);tts(a,`${v[1]} ${sayCs(a)}?`,true);ui(true);return;}
- if(cmds.some(c=>c.k!=='stby'))a.stby=0;
+ if(cmds.some(c=>c.k!=='stby'&&c.k!=='ack'))a.stby=0;
  for(const c of cmds)switch(c.k){
   case'hdg':{if(!air){add('unable heading');break;}let h=c.rwyHdg?Math.round(ENDS[a.rwy].hdg):c.v;if(h===0)h=360;
    if(a.est){a.est=false;a.onGS=false;a.app=null;a.clrLand=false;}a.bound=null;a.ga=false;a.tHdg=h%360;a.turn=c.dir||0;
@@ -1172,6 +1194,9 @@ function respond(a,cmds){
   case'push':{const r=doPush(a);add(r.d,r.s,r.k,r.v);break;}
   case'taxi':{const r=doTaxi(a,c);add(r.d,r.s,r.k,r.v);break;}
   case'hs':{const r=doHoldShort(a,c);add(r.d,r.s,r.k,r.v);break;}
+  case'ack':   // information only: acknowledged, nothing to do. If it was about waiting, the pilot now waits quietly, as after "standby".
+   if(c.w==='w'&&!a.stby&&stbyNeed(a)){a.stby=G.t;a.stbyPh=a.phase+(a.ga?'g':'');}
+   if(c.w==='t'&&air)add('looking for traffic','looking for traffic','r_ackt');else if(c.w==='w'&&!air)add('roger, standing by','roger, standing by','r_ackw');else add('roger','roger','r_ack');break;
   case'stby':a.stby=G.t;a.stbyPh=a.phase+(a.ga?'g':'');add('standing by','standing by','r_stby');break;
   case'exit':if(a.kind==='arr'&&['air','rollout','vacate'].includes(a.phase)){a.exitHold=true;add('wilco, we will exit the runway and hold');}else if(a.kind==='arr'&&a.phase==='clear'){a.exitHold=true;add('holding position','holding position','r_hold');}else add('unable');break;
   case'cross':{const r=doCross(a,c);add(r.d,r.s,r.k,r.v);break;}
@@ -1466,7 +1491,7 @@ const EX=(()=>{const cap=s=>String(s).replace(/\b[a-z]/g,c=>c.toUpperCase()),rt=
 for(const[id,k]of[['#fqT','twr'],['#fqA','arr'],['#fqG','gnd'],['#fqD','dep']])$(id).textContent=(+FQ[k]).toFixed(3);
 $('#micEx').textContent=EX.a1;
 const CHEAT=`<div><h5>ARRIVALS</h5><q>${EX.a1}, turn left heading 270</q><q>…descend and maintain 3000</q><q>…reduce speed 180</q><q>…cleared ILS runway ${EX.ar} approach</q><q>…cleared to land runway ${EX.ar}</q><q>…go around</q><q>…contact ground ${FQ.gnd} (after landing)</q></div>
-<div><h5>DEPARTURES</h5><q>${EX.a2}, line up and wait runway ${EX.dr}</q>You can line an aircraft up, or clear it for takeoff, while it is still rolling up to an empty hold line.<q>…cleared for takeoff runway ${EX.dr}</q><q>…cancel takeoff clearance</q><q>…contact departure ${FQ.dep}</q><h5 style="margin-top:8px">GROUND (Tower + Ground mode)</h5><q>${EX.a2}, pushback approved</q><q>…taxi runway ${EX.dr} via ${EX.via.join(', ')}</q><q>…cross runway ${EX.ar}</q><q>…hold position · continue taxi</q><q>…taxi via ${EX.via[0]}, hold short of ${EX.via[1]||EX.via[0]}</q><q>…taxi via ${EX.via[0]} and hold</q><q>${EX.a1}, exit the runway and hold</q><q>${EX.a1}, taxi to gate ${EX.gate} via ${EX.gvia}</q>Name the taxiways in order; zoom in to read them. Most of the route is close enough: the pilot fills the gap and reads back the full route. End with “hold short of…” or “and hold” and the aircraft stops there and waits for more. The yellow box marks where the selected aircraft is going.<h5 style="margin-top:8px">GOOD TO KNOW</h5><q>${EX.a1}, standby</q>Standby tells a pilot you heard the call and will come back. The aircraft waits quietly and only reminds you if two minutes pass. Chain instructions in one transmission. Click a target or strip, then you can drop the callsign. Scroll or pinch to zoom either radar screen, drag to move it, RWYS jumps to the runways. Keep 3 NM or 1,000 ft between aircraft. One aircraft on a runway at a time.</div>
+<div><h5>DEPARTURES</h5><q>${EX.a2}, line up and wait runway ${EX.dr}</q>You can line an aircraft up, or clear it for takeoff, while it is still rolling up to an empty hold line.<q>…cleared for takeoff runway ${EX.dr}</q><q>…cancel takeoff clearance</q><q>…contact departure ${FQ.dep}</q><h5 style="margin-top:8px">GROUND (Tower + Ground mode)</h5><q>${EX.a2}, pushback approved</q><q>…taxi runway ${EX.dr} via ${EX.via.join(', ')}</q><q>…cross runway ${EX.ar}</q><q>…hold position · continue taxi</q><q>…taxi via ${EX.via[0]}, hold short of ${EX.via[1]||EX.via[0]}</q><q>…taxi via ${EX.via[0]} and hold</q><q>${EX.a1}, exit the runway and hold</q><q>${EX.a1}, taxi to gate ${EX.gate} via ${EX.gvia}</q>Name the taxiways in order; zoom in to read them. Most of the route is close enough: the pilot fills the gap and reads back the full route. End with “hold short of…” or “and hold” and the aircraft stops there and waits for more. The yellow box marks where the selected aircraft is going.<h5 style="margin-top:8px">GOOD TO KNOW</h5><q>${EX.a1}, standby</q>Standby tells a pilot you heard the call and will come back. The aircraft waits quietly and only reminds you if two minutes pass.<q>${EX.a2}, we will line you up after the landing traffic</q>Information with nothing to do, such as what happens next, traffic or a delay, just gets a “roger”. Chain instructions in one transmission. Click a target or strip, then you can drop the callsign. Scroll or pinch to zoom either radar screen, drag to move it, RWYS jumps to the runways. Keep 3 NM or 1,000 ft between aircraft. One aircraft on a runway at a time.</div>
 <p>Vectoring to the ILS: descend to 3,000, slow to 180, and turn onto a heading within about 30° of the runway course before the dashed centreline. Then clear the approach.</p>`;
 $('#cheat').innerHTML=CHEAT;
 function showModal(html){$('#modalCard').innerHTML=html;$('#modal').hidden=false;}
