@@ -1,0 +1,474 @@
+{
+ "version": 1,
+ "by": "Claude",
+ "lines": {
+  "push": [
+   "{to}, {cs}, gate {gate}, information {atis}, request pushback",
+   "{to}, {cs} at gate {gate} with {atis}, ready to push",
+   "{cs}, gate {gate}, request push, we have {atis}",
+   "{to}, {cs}, gate {gate}, ready for push and start with information {atis}",
+   "{to}, {cs}, we're at gate {gate} with {atis}, looking for a push",
+   "{cs}, gate {gate}, ready to push",
+   "{to}, {cs}, request push off gate {gate}, information {atis}",
+   "{to}, {cs}, gate {gate}, fully ready, request pushback",
+   "and {to}, {cs}, gate {gate} with information {atis}, requesting push",
+   "{to}, {cs}, doors closed at gate {gate}, request push, {atis} on board",
+   "{to}, {cs}, gate {gate}, push and start when you can, we have {atis}",
+   "{cs}, request pushback from gate {gate}, information {atis}"
+  ],
+  "pushdone": [
+   "{to}, {cs}, pushback complete, ready to taxi",
+   "{cs}, push complete, ready for taxi",
+   "{to}, {cs}, request taxi",
+   "{to}, {cs}, we're off the gate, request taxi",
+   "{to}, {cs}, push is complete, brakes set, request taxi",
+   "{cs}, ready to taxi",
+   "and {to}, {cs}, ready for taxi",
+   "{to}, {cs}, both engines running, request taxi",
+   "{to}, {cs}, tug is clear, ready to taxi",
+   "{to}, {cs}, pushback complete, requesting taxi"
+  ],
+  "ready": [
+   "{to}, {cs}, ready at runway {rwy}",
+   "{cs}, holding short of runway {rwy}, ready to go",
+   "{to}, {cs} is ready, runway {rwy}",
+   "and {to}, {cs}, we're ready for departure, runway {rwy}",
+   "{to}, {cs}, short of runway {rwy}, ready in sequence",
+   "{cs}, ready for departure, runway {rwy}",
+   "{to}, {cs}, holding short runway {rwy}, ready",
+   "{to}, {cs}, ready to go at runway {rwy}",
+   "{to}, {cs}, holding short runway {rwy}, fully ready",
+   "{to}, {cs}, we're holding short of runway {rwy}, ready when you are"
+  ],
+  "cross": [
+   "{cs}, holding short of runway {rwy}, request to cross",
+   "{cs}, short of runway {rwy}, ready to cross",
+   "{cs}, holding short runway {rwy}, looking to cross",
+   "{cs}, we're holding short of runway {rwy}, requesting to cross",
+   "{cs}, request cross runway {rwy}",
+   "{cs}, at runway {rwy}, ready to cross when able",
+   "and {cs}, holding short runway {rwy} for the crossing",
+   "{cs}, holding short runway {rwy}, request crossing when you can"
+  ],
+  "late": [
+   "{to}, {cs}, still holding short of runway {rwy}",
+   "{to}, {cs}, we're still holding at runway {rwy}, ready when you are",
+   "{cs}, still waiting at runway {rwy}",
+   "{to}, {cs}, just checking in, still holding short runway {rwy}",
+   "and {to}, {cs}, still holding short runway {rwy}, ready",
+   "{to}, {cs}, still with you, holding short runway {rwy}",
+   "{to}, {cs}, holding short runway {rwy}, still ready to go",
+   "{cs}, we're still waiting for departure, runway {rwy}"
+  ],
+  "waitpush": [
+   "{to}, {cs}, still waiting on that push",
+   "{to}, {cs}, still ready to push",
+   "{cs}, checking on our pushback",
+   "{to}, {cs}, any word on our push",
+   "and {to}, {cs}, still standing by for push",
+   "{to}, {cs}, we're still at the gate, ready to push",
+   "{to}, {cs}, still looking for pushback",
+   "{cs}, still waiting for pushback"
+  ],
+  "waittaxi": [
+   "{to}, {cs}, still waiting on taxi",
+   "{to}, {cs}, still ready to taxi",
+   "{cs}, checking on our taxi clearance",
+   "{to}, {cs}, any word on our taxi",
+   "and {to}, {cs}, still standing by for taxi",
+   "{to}, {cs}, we're pushed back and still waiting for taxi",
+   "{to}, {cs}, still looking for taxi",
+   "{cs}, still ready for taxi when you have a moment"
+  ],
+  "clear": [
+   "{to}, {cs}, off runway {rwy}, taxi to gate {gate}",
+   "{to}, {cs}, clear of runway {rwy}, going to gate {gate}",
+   "{to}, {cs}, we're clear of runway {rwy}, request taxi, gate {gate}",
+   "{cs}, clear of runway {rwy}, for gate {gate}",
+   "{to}, {cs}, vacated runway {rwy}, request taxi to gate {gate}",
+   "{to}, {cs} with you, clear of runway {rwy}, gate {gate}",
+   "and {to}, {cs}, clear of runway {rwy}, looking for gate {gate}",
+   "{to}, {cs}, off of runway {rwy}, we're parking at gate {gate}",
+   "{to}, {cs}, clear runway {rwy}, taxi to gate {gate}",
+   "{to}, {cs}, clear of runway {rwy}, requesting taxi to gate {gate}"
+  ],
+  "clearon": [
+   "{to}, {cs}, off runway {rwy} on {twy}, taxi to gate {gate}",
+   "{to}, {cs}, clear of runway {rwy} at {twy}, going to gate {gate}",
+   "{to}, {cs}, we're clear of runway {rwy} on {twy}, request taxi, gate {gate}",
+   "{cs}, clear of runway {rwy} on {twy}, for gate {gate}",
+   "{to}, {cs}, vacated runway {rwy} via {twy}, request taxi to gate {gate}",
+   "{to}, {cs} with you on {twy}, clear of runway {rwy}, gate {gate}",
+   "and {to}, {cs}, clear of runway {rwy} on {twy}, looking for gate {gate}",
+   "{to}, {cs}, on {twy}, clear of runway {rwy}, parking at gate {gate}",
+   "{to}, {cs}, clear runway {rwy} at {twy}, taxi to gate {gate}",
+   "{to}, {cs}, holding on {twy}, clear of runway {rwy}, requesting taxi to gate {gate}"
+  ],
+  "clearg": [
+   "{to}, {cs}, off runway {rwy}, request ground",
+   "{cs}, clear of runway {rwy}, looking for ground",
+   "{to}, {cs}, we're clear of runway {rwy}, ready for ground",
+   "{to}, {cs}, vacated runway {rwy}, request ground frequency",
+   "and {to}, {cs}, clear of runway {rwy}, ground when you're ready",
+   "{to}, {cs}, clear runway {rwy}, request ground",
+   "{cs}, off runway {rwy}, requesting ground"
+  ],
+  "final": [
+   "{to}, {cs}, {n} mile final, runway {rwy}",
+   "{to}, {cs}, on a {n} mile final for runway {rwy}",
+   "{cs}, {n} miles out on final, runway {rwy}",
+   "{to}, {cs}, final runway {rwy}, {n} miles",
+   "and {to}, {cs}, {n} mile final runway {rwy}, looking for landing clearance",
+   "{to}, {cs} is {n} miles on final for runway {rwy}",
+   "{to}, {cs}, {n} mile final runway {rwy}, gear down",
+   "{to}, {cs}, we're on a {n} mile final, runway {rwy}"
+  ],
+  "ils": [
+   "{to}, {cs}, established ILS runway {rwy}",
+   "{to}, {cs} with you on the ILS runway {rwy}",
+   "{to}, {cs}, on the ILS for runway {rwy}",
+   "{to}, {cs}, established on the localizer, runway {rwy}",
+   "{to}, {cs}, ILS approach runway {rwy}",
+   "{to}, {cs} checking in, ILS runway {rwy}",
+   "{to}, {cs}, with you for the ILS runway {rwy}",
+   "{to}, {cs}, on the approach for runway {rwy}",
+   "{to}, {cs}, established runway {rwy}",
+   "{to}, {cs} is with you, ILS runway {rwy}, fully established"
+  ],
+  "checkin": [
+   "{to}, {cs}, level {alt} with information {atis}",
+   "{to}, {cs} with you at {alt}, information {atis}",
+   "{to}, {cs}, checking in at {alt} with {atis}",
+   "{to}, {cs}, level at {alt}, we have information {atis}",
+   "{to}, {cs} is with you, level {alt}, information {atis}",
+   "{to}, {cs}, maintaining {alt} with {atis}",
+   "{to}, {cs}, {alt}, information {atis}",
+   "{to}, {cs}, with you level {alt}, {atis} on board"
+  ],
+  "dep": [
+   "{to}, {cs}, passing {alt}, request departure",
+   "{to}, {cs}, through {alt}, looking for departure",
+   "{cs}, climbing through {alt}, ready for departure frequency",
+   "{to}, {cs}, out of {alt}, request departure",
+   "{to}, {cs}, airborne, passing {alt}, request departure",
+   "{cs}, through {alt}, requesting departure",
+   "{to}, {cs}, climbing through {alt}, departure when able"
+  ],
+  "swg": [
+   "{cs}, over to ground, thanks",
+   "{cs}, going to ground, good day",
+   "{cs}, switching to ground, thanks for the help",
+   "{cs}, ground on {fq}, so long",
+   "{cs}, we'll go to ground, see ya",
+   "{cs}, over to ground on {fq}",
+   "{cs}, contacting ground, have a good one"
+  ],
+  "swd": [
+   "{cs}, over to departure, thanks",
+   "{cs}, going to departure, good day",
+   "{cs}, switching to departure, thanks for the help",
+   "{cs}, departure on {fq}, so long",
+   "{cs}, we'll go to departure, see ya",
+   "{cs}, over to departure on {fq}",
+   "{cs}, contacting departure, have a good one"
+  ],
+  "r_land": [
+   "cleared to land, runway {rwy}",
+   "runway {rwy}, cleared to land",
+   "cleared to land {rwy}",
+   "we're cleared to land, runway {rwy}",
+   "{rwy}, cleared to land",
+   "cleared to land on runway {rwy}",
+   "cleared to land on {rwy}"
+  ],
+  "r_to": [
+   "cleared for takeoff, runway {rwy}",
+   "runway {rwy}, cleared for takeoff",
+   "cleared for takeoff {rwy}",
+   "we're cleared for takeoff, runway {rwy}",
+   "{rwy}, cleared for takeoff",
+   "cleared for takeoff on runway {rwy}",
+   "cleared takeoff runway {rwy}"
+  ],
+  "r_luaw": [
+   "line up and wait, runway {rwy}",
+   "runway {rwy}, line up and wait",
+   "line up and wait {rwy}",
+   "lining up and waiting, runway {rwy}",
+   "{rwy}, line up and wait",
+   "we'll line up and wait, runway {rwy}",
+   "line up and wait on runway {rwy}"
+  ],
+  "r_ils": [
+   "cleared ILS runway {rwy}",
+   "cleared for the ILS, runway {rwy}",
+   "cleared ILS approach runway {rwy}",
+   "cleared for the ILS runway {rwy} approach",
+   "we're cleared the ILS, runway {rwy}",
+   "ILS runway {rwy}, cleared for the approach",
+   "cleared for the approach, ILS runway {rwy}"
+  ],
+  "r_hdg": [
+   "{hdg} on the heading",
+   "fly heading {hdg}",
+   "heading {hdg}, wilco",
+   "turning heading {hdg}",
+   "{hdg} the heading"
+  ],
+  "r_hdgl": [
+   "left turn heading {hdg}",
+   "turning left heading {hdg}",
+   "left to {hdg}",
+   "left turn {hdg}",
+   "heading {hdg}, left turn",
+   "left {hdg}"
+  ],
+  "r_hdgr": [
+   "right turn heading {hdg}",
+   "turning right heading {hdg}",
+   "right to {hdg}",
+   "right turn {hdg}",
+   "heading {hdg}, right turn",
+   "right {hdg}"
+  ],
+  "r_climb": [
+   "climbing {alt}",
+   "up to {alt}",
+   "climb and maintain {alt}",
+   "climbing to {alt}",
+   "{alt}, climbing"
+  ],
+  "r_desc": [
+   "descending {alt}",
+   "down to {alt}",
+   "descend and maintain {alt}",
+   "descending to {alt}",
+   "{alt}, descending"
+  ],
+  "r_spd": [
+   "{spd} knots",
+   "speed {spd} knots",
+   "{spd} on the speed",
+   "speed {spd}, wilco",
+   "we'll do {spd} knots"
+  ],
+  "r_push": [
+   "push approved",
+   "cleared to push",
+   "pushing back",
+   "approved for push",
+   "push and start approved",
+   "okay to push"
+  ],
+  "r_cross": [
+   "cross runway {rwy}",
+   "cleared to cross runway {rwy}",
+   "crossing {rwy}",
+   "cross {rwy}",
+   "we'll cross runway {rwy}",
+   "runway {rwy}, crossing"
+  ],
+  "r_hold": [
+   "holding here",
+   "hold position",
+   "we'll hold here",
+   "stopping here",
+   "holding"
+  ],
+  "r_cont": [
+   "continuing",
+   "continue taxi",
+   "resuming taxi",
+   "taxiing again",
+   "we'll continue taxi"
+  ],
+  "r_gnd": [
+   "ground on {fq}",
+   "over to ground, {fq}",
+   "{fq} for ground",
+   "contact ground {fq}",
+   "ground, {fq}",
+   "going to ground on {fq}"
+  ],
+  "r_depf": [
+   "departure on {fq}, good day",
+   "over to departure, {fq}, so long",
+   "{fq} for departure, see ya",
+   "contact departure {fq}, good day",
+   "departure {fq}, have a good one",
+   "going to departure on {fq}, cheers",
+   "departure, {fq}, good day"
+  ],
+  "r_exp": [
+   "expect runway {rwy}",
+   "we'll expect runway {rwy}",
+   "expecting {rwy}",
+   "runway {rwy}, we'll expect that",
+   "expecting runway {rwy}, wilco"
+  ],
+  "r_stby": [
+   "we'll stand by",
+   "standing by for you",
+   "standing by, no rush",
+   "we'll stand by for you"
+  ],
+  "frame": [
+   "{cs}, {rb}",
+   "okay, {rb}, {cs}",
+   "roger, {rb}, {cs}",
+   "and {rb}, {cs}",
+   "{rb} for {cs}",
+   "alright, {rb}, {cs}",
+   "uh, {rb}, {cs}"
+  ],
+  "m_push": [
+   "ready when you are",
+   "no rush",
+   "we are running a little behind",
+   "whenever it suits you",
+   "we have a slot to make",
+   "all buttoned up here",
+   "tug is hooked up",
+   "ground crew is ready",
+   "we are a few minutes late already",
+   "full boat today",
+   "no hurry on our side",
+   "ready any time",
+   "everybody is on board",
+   "just closed up here"
+  ],
+  "m_taxi": [
+   "whenever you can",
+   "no rush",
+   "both engines turning",
+   "ready to roll",
+   "no hurry",
+   "we are in no rush",
+   "long way to go we know",
+   "whatever route works for you",
+   "checks are done",
+   "we will follow your lead"
+  ],
+  "m_ready": [
+   "ready to go",
+   "we can take an immediate",
+   "whenever you are ready",
+   "ready any time",
+   "we can go right away",
+   "no delay needed",
+   "all set up here",
+   "checks complete",
+   "we will be quick on the roll",
+   "ready when there is a gap"
+  ],
+  "m_clear": [
+   "braking action was good",
+   "nice to be on the ground",
+   "bit of a bump on short final",
+   "thanks for the help",
+   "smooth all the way down",
+   "good to be here",
+   "long flight glad to be down",
+   "that was a busy approach",
+   "nice work up there",
+   "appreciate the help coming in",
+   "little bumpy on the way in",
+   "cabin is happy to be here",
+   "pleasure as always"
+  ],
+  "m_final": [
+   "smooth ride down",
+   "light chop on the approach",
+   "runway in sight",
+   "field in sight",
+   "a few bumps on the way down",
+   "nice and smooth so far",
+   "lights in sight",
+   "we have the airport",
+   "stable and configured",
+   "ride has been good"
+  ],
+  "m_level": [
+   "smooth ride so far",
+   "light chop in the descent",
+   "looking for lower when you can",
+   "ride has been smooth",
+   "a few bumps in the descent",
+   "no complaints on the ride",
+   "we can keep the speed up if it helps",
+   "happy to slow down if you need",
+   "we will take whatever you have"
+  ],
+  "m_wait": [
+   "any idea how long",
+   "just making sure you have not forgotten us",
+   "we are burning fuel here",
+   "no pressure just checking",
+   "we know you are busy",
+   "just a reminder we are here",
+   "whenever you get a chance",
+   "is there a delay we should know about",
+   "the folks in the back are asking",
+   "we have been here a little while",
+   "still here when you have a second"
+  ],
+  "m_bye": [
+   "good day",
+   "see ya",
+   "have a good one",
+   "so long",
+   "thanks for the help",
+   "cheers",
+   "take care",
+   "have a good shift",
+   "thanks a lot",
+   "appreciate it so long",
+   "talk to you next time",
+   "good day now",
+   "all the best",
+   "bye bye"
+  ],
+  "m_thanks": [
+   "thanks",
+   "thank you",
+   "appreciate it",
+   "thanks a lot",
+   "much obliged",
+   "thanks very much",
+   "cheers",
+   "appreciate the help",
+   "thank you kindly",
+   "many thanks"
+  ],
+  "m_rland": [
+   "runway in sight",
+   "bit bumpy out here",
+   "thanks",
+   "field in sight",
+   "appreciate it",
+   "nice and steady",
+   "lights in sight",
+   "we have the runway"
+  ],
+  "m_rto": [
+   "rolling",
+   "here we go",
+   "thanks for the quick turn",
+   "on the roll",
+   "thanks for the help",
+   "see you next time",
+   "appreciate the quick release",
+   "away we go"
+  ],
+  "m_rtaxi": [
+   "thanks for the help",
+   "we will take it easy",
+   "nice and slow",
+   "appreciate it",
+   "we will keep it moving",
+   "thank you",
+   "no rush on our end",
+   "we know the way"
+  ]
+ }
+}
