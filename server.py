@@ -20,7 +20,7 @@ import threading
 import time
 import wave
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8721  # test version; the working game uses 8720
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8720
 ROOT = os.path.dirname(os.path.abspath(__file__))
 # optional: fresh pilot wording from Claude. Loaded by its path, so it is found however the server is started.
 _spec = importlib.util.spec_from_file_location('ai_server', os.path.join(ROOT, 'ai_server.py'))
@@ -97,7 +97,7 @@ def synth(voice, rate, text):
             pass
 
 
-# ---- Neural pilot voices (test version) -------------------------------------------------
+# ---- Neural pilot voices -----------------------------------------------------------------
 # Kokoro, an open-source speech model, runs on this Mac and replaces the `say` voices when it is
 # installed (see neural/setup.sh). Nothing is sent anywhere. Without it, the `say` voices are used.
 NEURAL_DIR = os.path.join(ROOT, 'neural', 'models')
@@ -275,5 +275,5 @@ if __name__ == '__main__':
     if FN_OK:
         threading.Thread(target=poll, daemon=True).start()
     print('Neural pilot voices: ' + load_neural(), flush=True)
-    print('YYZ ATC test version on http://localhost:%d  (fn key watcher: %s)' % (PORT, 'on' if FN_OK else 'unavailable'), flush=True)
+    print('YYZ ATC on http://localhost:%d  (fn key watcher: %s)' % (PORT, 'on' if FN_OK else 'unavailable'), flush=True)
     Server(('127.0.0.1', PORT), Handler).serve_forever()

@@ -11,4 +11,4 @@ BASE=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v
 [ -f neural/models/kokoro-v1.0.onnx ] || curl -L --fail -o neural/models/kokoro-v1.0.onnx "$BASE/kokoro-v1.0.onnx"
 echo "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5  neural/models/kokoro-v1.0.onnx" | shasum -a 256 -c -
 echo "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  neural/models/voices-v1.0.bin" | shasum -a 256 -c -
-echo "Done. Start the test version with:  Play YYZ ATC.command"
+echo "Done. Start the game with:  Play YYZ ATC.command"

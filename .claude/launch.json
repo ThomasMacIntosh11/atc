@@ -3,8 +3,9 @@
   "configurations": [
     {
       "name": "yyz-atc",
-      "runtimeExecutable": "python3",
+      "runtimeExecutable": ".venv/bin/python",
       "runtimeArgs": [
+        "-I",
         "server.py",
         "8720"
       ],
